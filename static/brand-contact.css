@@ -1,5 +1,6 @@
 .utility-brand, .utility-account, .footer-brand-links { display:flex; align-items:center; gap:16px }
-.utility-brand { padding-right:16px; border-right:1px solid var(--line) }
+.utility-brand { padding-right:16px; border-right:1px solid var(--line); flex-wrap:wrap; max-width:100% }
+:is(.utility-brand,.mobile-brand-menu,.footer-brand-links) a { min-width:0; max-width:100%; white-space:normal; overflow-wrap:anywhere }
 .primary-nav { display:flex; align-items:center; gap:28px }
 .mobile-brand-menu { display:none }
 .brand-footer .footer-inner { align-items:center; flex-wrap:wrap }

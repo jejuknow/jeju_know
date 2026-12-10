@@ -2,7 +2,7 @@
 <footer class="brand-footer"><div class="wrap footer-inner">
   <div>{{ brand_logo(variant='footer-brand') }}<p>{{ site_settings.site_description }}</p></div>
   <div class="footer-actions">
-    <nav class="footer-brand-links" aria-label="푸터 소통 메뉴">{{ brand_links(site_settings) }}<a href="/contact">문의하기</a></nav>
+    {% if footer_links %}<nav class="footer-brand-links" aria-label="푸터 소통 메뉴">{{ brand_links(footer_links) }}</nav>{% endif %}
     <div class="footer-secondary"><nav aria-label="법적 안내"><a href="/privacy">개인정보처리방침</a> · <a href="/terms">이용약관</a></nav></div>
   </div>
 </div></footer>

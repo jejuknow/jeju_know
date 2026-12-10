@@ -48,6 +48,7 @@ from community_places import decorate_facts, opening, save_admin_facts, VERIFICA
 from community_routes import register_community_routes
 from admin_ui import AdminUI, admin_context, admin_return, admin_save_response
 from admin_settings import read_settings, catalog
+from site_links import public_context as site_links_context, migrate as migrate_site_links
 from admin_ui_migrations import backup_before_admin_ui, migrate_admin_ui
 from basic_place_info_migrations import backup_before_basic_place_info, migrate_basic_place_info
 from submission_migrations import backup_before_submission, migrate_submission
@@ -230,6 +231,7 @@ def create_app(test_config=None):
         flashes = request.session.pop("flashes", [])
         with closing(connect_db()) as conn:
             settings = read_settings(conn)
+            navigation_links = site_links_context(conn)
             admin_data = admin_context(request, conn) if request.url.path.startswith('/admin') else {}
             region_labels = {i['value']: i['label'] for i in catalog(conn, 'region', True)}
             companion_labels = {i['value']: i['label'] for i in catalog(conn, 'companion', True)}
@@ -239,7 +241,7 @@ def create_app(test_config=None):
             "analytics_token": app.state.analytics.context(request),
             "default_seo": page_metadata(request, settings['site_description'], settings),
             "verification_meta": verification_meta(),
-            "site_settings": settings, "region_labels": region_labels, "companion_labels": companion_labels, **admin_data,
+            "site_settings": settings, **navigation_links, "region_labels": region_labels, "companion_labels": companion_labels, **admin_data,
             "active_regions": active_regions, "active_companions": active_companions,
             "csrf_token": request.session["csrf_token"], "flashes": flashes,
             "news_categories": NEWS_CATEGORIES, "news_category_labels": NEWS_CATEGORY_LABELS,
@@ -406,6 +408,7 @@ def create_app(test_config=None):
         migrate_duplicates(app.state.database)
         from operational_health import migrate as migrate_operational_health
         migrate_operational_health(app.state.database)
+        migrate_site_links(app.state.database)
 
     templates.env.globals.update(issue_time_options=TIME_OPTIONS, issue_time_mode=time_mode)
     init_db()
@@ -1520,6 +1523,8 @@ def create_app(test_config=None):
     register_taxonomy_order_routes(app, connect_db, admin_guard, require_csrf)
     from place_duplicate_routes import register as register_duplicates
     register_duplicates(app, templates, connect_db, admin_guard, require_csrf, flash, row_to_place, secret_key)
+    from site_link_routes import register as register_site_links
+    register_site_links(app, templates, connect_db, admin_guard, require_csrf, flash)
     app.state.admin_ui.register()
     return app
 

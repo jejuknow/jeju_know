@@ -19,7 +19,7 @@
       ('회원 관리','user',[('users','회원 목록','/admin/users')]),
       ('관리자 관리','user',[('operators','관리자 목록','/admin/admins'),('admin-logs','관리자 활동 기록','/admin/admin-logs')]),
       ('통계','dashboard',[('analytics','방문·FIND 통계','/admin/analytics')]),
-      ('운영 설정','settings',[('home','홈 화면','/admin/settings/home'),('general','기본 설정','/admin/settings/general'),('backups','백업 관리','/admin/backups')])
+      ('운영 설정','settings',[('site-links','사이트 링크 관리','/admin/settings/links'),('home','홈 화면','/admin/settings/home'),('general','기본 설정','/admin/settings/general'),('backups','백업 관리','/admin/backups')])
     ] if is_super or group not in ("분류 관리","운영 설정","관리자 관리") %}
     <details class="admin-nav-group" {% if admin_section==group %}open{% endif %}><summary>{{ icon(symbol) }}{{ group }}<span class="admin-chevron" aria-hidden="true">⌄</span></summary>
       {% if group=='분류 관리' %}{% for key,label in classification_kinds.items() %}<a href="/admin/classifications/{{ key }}" {% if admin_active=='class-'~key %}aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}

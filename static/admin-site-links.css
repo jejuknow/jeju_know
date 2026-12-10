@@ -1,0 +1,8 @@
+.site-links-admin .admin-data-table{min-width:1080px}
+.site-links-admin .site-link-url{min-width:180px;max-width:320px;overflow-wrap:anywhere;word-break:break-word;white-space:normal}
+.site-links-admin .admin-data-table td{vertical-align:middle}
+.site-links-admin .taxonomy-toggle{min-width:62px}
+.site-link-editor{max-width:760px}
+.site-link-editor input:not([type=checkbox]),.site-link-editor select{width:100%;min-width:0}
+.site-link-editor .admin-setting-switch{gap:18px}.site-link-editor .admin-setting-switch input{flex:none}
+@media(max-width:700px){.site-links-admin .admin-data-table{min-width:1100px}.site-link-editor .row-actions{display:flex;gap:8px;flex-wrap:wrap}.site-link-editor input:not([type=checkbox]),.site-link-editor select{font-size:16px}}

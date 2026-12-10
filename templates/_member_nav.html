@@ -1,6 +1,6 @@
 {% from '_brand_links.html' import brand_links %}
 <div class="member-bar"><div class="wrap member-links">
-<nav class="utility-brand" aria-label="브랜드 소통">{{ brand_links(site_settings) }}</nav>
+{% if header_links %}<nav class="utility-brand" aria-label="브랜드 소통">{{ brand_links(header_links) }}</nav>{% endif %}
 <nav class="utility-account" aria-label="회원 메뉴">
 {% if member %}
   <a href="/account">내 활동</a>

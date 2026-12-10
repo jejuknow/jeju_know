@@ -61,10 +61,10 @@
       if (!record) return;
       own(row, '[data-order-number]').forEach(node => { node.textContent = record.sort_order; });
       own(row, '[data-taxonomy-active]').forEach(button => {
-        const enabled = Boolean(record.is_active);
+        const enabled = Boolean(record[button.dataset.taxonomyField || 'is_active']);
         button.hidden = Boolean(record.activation_locked);
         button.setAttribute('aria-checked', String(enabled));
-        button.setAttribute('aria-label', button.dataset.itemName + (enabled ? ' 비활성화' : ' 활성화'));
+        button.setAttribute('aria-label', button.dataset.itemName + (button.dataset.taxonomyField ? (enabled ? ' 끄기' : ' 켜기') : (enabled ? ' 비활성화' : ' 활성화')));
         button.querySelector('b').textContent = enabled ? 'ON' : 'OFF';
       });
       own(row, '[data-activation-lock]').forEach(label => {
@@ -150,7 +150,8 @@
       const active = toggle.getAttribute('aria-checked') !== 'true';
       toggle.setAttribute('aria-checked', String(active)); toggle.querySelector('b').textContent = active ? 'ON' : 'OFF';
       const path = root.dataset.activeUrl?.replace('{id}', encodeURIComponent(toggle.dataset.itemId)) || '/admin/categories/' + toggle.dataset.itemId + '/active';
-      persist(group, path, {is_active: active ? '1' : '0'}, () => renderState(group));
+      const field = toggle.dataset.taxonomyField || 'is_active';
+      persist(group, path, {[field]: active ? '1' : '0', ...(toggle.dataset.taxonomyField ? {field} : {})}, () => renderState(group));
     }
   });
   function clearDrag() {

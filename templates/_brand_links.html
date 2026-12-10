@@ -1,5 +1,3 @@
-{% macro brand_links(settings) -%}
-  {% if settings.instagram_url %}<a href="{{ settings.instagram_url }}" target="_blank" rel="noopener noreferrer">인스타그램</a>{% endif %}
-  <a href="{{ settings.openchat_url }}" target="_blank" rel="noopener noreferrer">오픈채팅</a>
-  <a href="/partnership">광고·제휴</a>
+{% macro brand_links(links) -%}
+  {% for link in links %}<a href="{{ link.url }}"{% if link.open_new_tab %} target="_blank" rel="noopener noreferrer"{% endif %}>{{ link.label }}</a>{% endfor %}
 {%- endmacro %}

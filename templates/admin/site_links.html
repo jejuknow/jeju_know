@@ -1,0 +1,27 @@
+{% extends 'admin/base.html' %}
+{% from 'admin/_taxonomy_inline.html' import order with context %}
+{% block head %}{{ super() }}<link rel="stylesheet" href="/static/admin-restaurant.css?v=20261111-activation"><link rel="stylesheet" href="/static/admin-site-links.css?v=20261210">{% endblock %}
+{% block admin_content %}
+<div class="taxonomy-admin site-links-admin" data-taxonomy-admin data-searching="false" data-reorder-url="/admin/settings/links/reorder" data-active-url="/admin/settings/links/{id}/toggle">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <script type="application/json" id="taxonomyOrderStates">{{ order_states|tojson }}</script>
+  <div class="taxonomy-live-status" role="status" aria-live="polite" data-taxonomy-status hidden></div>
+  <div class="taxonomy-toolbar"><p>헤더와 푸터에 노출되는 공통 링크를 관리합니다.<small>변경 내용은 공개사이트에 바로 반영됩니다. 비활성화해도 주소와 설정은 보존됩니다.</small></p><a class="primary-inline" href="/admin/settings/links/new">+ 링크 추가</a></div>
+  <p class="taxonomy-order-hint">☰ 손잡이를 끌거나 ↑ ↓ 버튼으로 순서를 변경하세요. ON/OFF와 순서 변경은 바로 저장됩니다.</p>
+  <section class="admin-panel"><div class="admin-data-wrap" tabindex="0" role="region" aria-label="사이트 링크 목록"><table class="admin-data-table">
+    <thead><tr><th>순서</th><th>이름</th><th>연결 주소</th><th>종류</th><th>헤더</th><th>푸터</th><th>새 창</th><th>상태</th><th>관리</th></tr></thead>
+    <tbody data-order-group="links">
+    {% for link in links %}<tr data-order-item="{{ link.id }}">
+      <td>{{ order(dict(link, name=link.label, parent_id='links')) }}</td>
+      <td class="admin-cell-title"><strong>{{ link.label }}</strong></td><td class="site-link-url">{{ link.url }}</td>
+      <td>{{ '내부 페이지' if link.link_type=='internal' else '외부 링크' }}</td>
+      {% for key,label in [('show_header','헤더 노출'),('show_footer','푸터 노출'),('open_new_tab','새 창 열기'),('is_active','활성 상태')] %}
+      <td><button type="button" role="switch" class="taxonomy-toggle" data-taxonomy-active data-taxonomy-field="{{ key }}" data-item-id="{{ link.id }}" data-item-name="{{ link.label }} {{ label }}" aria-checked="{{ 'true' if link[key] else 'false' }}" aria-label="{{ link.label }} {{ label }} {{ '끄기' if link[key] else '켜기' }}"><span aria-hidden="true"></span><b>{{ 'ON' if link[key] else 'OFF' }}</b></button></td>
+      {% endfor %}
+      <td><a class="mini-btn" href="/admin/settings/links/{{ link.id }}/edit" aria-label="{{ link.label }} 수정">수정</a></td>
+    </tr>{% else %}<tr><td colspan="9" class="admin-empty">등록된 링크가 없습니다. 링크를 추가해주세요.</td></tr>{% endfor %}
+    </tbody>
+  </table></div></section>
+</div>
+<script src="/static/admin-taxonomy-order.js?v=20261210-links" defer></script>
+{% endblock %}

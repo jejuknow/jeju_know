@@ -128,6 +128,8 @@ def admin_context(request, conn):
         section, title, active = "내 계정", "내 관리자 계정", "operator-self"
     elif path.startswith("/admin/backups"):
         section, title, active = "운영 설정", "백업 관리", "backups"
+    elif path.startswith("/admin/settings/links"):
+        section, title, active = "운영 설정", "사이트 링크 관리", "site-links"
     elif path.startswith("/admin/settings"):
         section, active = "운영 설정", path.rsplit("/", 1)[-1]
         title = "홈 화면" if active == "home" else "기본 설정"
@@ -144,6 +146,8 @@ def admin_context(request, conn):
         detail = "EVENT 등록" if path.endswith("/new") else "EVENT 수정"
     if path.startswith("/admin/ads/"):
         detail = "광고 등록" if path.endswith("/new") else "광고 수정"
+    if path.startswith('/admin/settings/links/'):
+        detail = '링크 추가' if path.endswith('/new') else '링크 수정'
     if path.startswith("/admin/inquiries/"):
         detail = "문의 상세"
     if path.startswith("/admin/admins/"):
@@ -456,9 +460,14 @@ class AdminUI:
             if form is None: return HTMLResponse("CSRF 검증에 실패했습니다.", status_code=400)
             if section == "home": values = {key: form.get(key)=="1" for key in DEFAULTS if key.startswith("home_")}
             elif section == "general":
-                values = {key: str(form.get(key, "")).strip() for key in ("site_name", "instagram_url", "site_description")}
+                values = {key: str(form.get(key, "")).strip() for key in ("site_name", "site_description")}
                 values["user_place_auto_publish"] = False  # Publication requires an administrator review.
-                if not values["site_name"] or len(values["site_name"])>40 or len(values["site_description"])>300 or len(values["instagram_url"])>2000 or not safe_external_url(values["instagram_url"]):
+                if 'instagram_url' in form:
+                    with closing(self.db()) as conn:
+                        previous = read_settings(conn)['instagram_url']
+                    if str(form['instagram_url']).strip() != previous:
+                        return HTMLResponse('공통 링크는 운영 설정의 사이트 링크 관리에서 변경해주세요.', status_code=400)
+                if not values["site_name"] or len(values["site_name"])>40 or len(values["site_description"])>300:
                     return HTMLResponse("사이트 이름·소개·링크를 확인해주세요.", status_code=400)
             else: return HTMLResponse("설정을 찾을 수 없습니다.", status_code=404)
             with closing(self.db()) as conn, conn:
