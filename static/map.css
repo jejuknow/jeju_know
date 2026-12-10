@@ -37,6 +37,14 @@
 .map-pin[aria-pressed=true] .map-pin-label{bottom:calc(100% + 13px);border-color:var(--status-color)}
 .map-legend-photo{display:grid;place-items:center;width:30px;height:30px;border:3px solid var(--status-color);border-radius:9px;background:var(--status-soft);color:var(--status-text);font-size:17px;font-weight:800}
 .map-legend li small{display:block;margin-top:2px}
+.map-region-anchor{position:relative;width:0;height:0;--cluster-x:0px;--cluster-y:0px}
+.map-region-line{position:absolute;left:0;top:0;height:2px;background:var(--brand);opacity:.6;transform-origin:0 50%;pointer-events:none}
+.map-region-pin{position:absolute;left:0;top:0;transform:translate(calc(-50% + var(--cluster-x)),calc(-50% + var(--cluster-y)));display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:64px;min-height:44px;max-width:140px;padding:7px 10px;border:2px solid #fff;border-radius:15px;background:var(--brand);color:#fff;box-shadow:0 2px 8px #17203340;font:inherit;line-height:1.25;cursor:pointer;white-space:nowrap;transition:box-shadow .15s ease}
+.map-region-name{max-width:100%;overflow:hidden;text-overflow:ellipsis;font-size:12px;font-weight:800}.map-region-count{font-size:12px;font-weight:600}
+.map-region-pin:hover,.map-region-pin:focus-visible{box-shadow:0 0 0 2px #fff,0 4px 12px #17203366}
+.map-legend li.map-legend-note{display:block;max-width:180px;white-space:normal;word-break:keep-all;font-size:11px;line-height:1.5;color:var(--muted);padding-bottom:5px}
+@media(max-width:767px){.map-region-pin{min-width:52px;padding:5px 7px;border-radius:13px}.map-region-name,.map-region-count{font-size:11px}}
+@media(prefers-reduced-motion:reduce){.map-region-pin{transition:none}}
 @media(max-width:767px),(max-width:940px) and (max-height:500px){.map-pin{--photo-size:48px}.map-pin[aria-pressed=true] .map-pin-photo{transform:scale(1.2)}.map-pin-label{max-width:132px;font-size:11px}}
 @media(prefers-reduced-motion:reduce){.map-pin-photo{transition:none}}
 .map-status{display:inline-block;max-width:100%;padding:4px 8px;border-radius:8px;background:var(--status-soft);color:var(--status-text);font-size:11px;font-weight:700;line-height:1.6;word-break:keep-all;overflow-wrap:break-word}

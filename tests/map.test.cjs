@@ -2,17 +2,17 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {hasCoordinates,placeStatus,cardPresentation,legendStatuses,makeStatusBadge,makeStatusPin,markerImage,categoryImage,createMapView}=require('../static/map.js');
 const cardStatus=require('../static/place-card-status.js');
-function fixture(){
- const calls={bounds:[],pans:[],overlays:[],centers:[],levels:[],events:{}};
+function fixture(boundsLevel=8){
+ const calls={bounds:[],pans:[],overlays:[],clusters:[],centers:[],levels:[],events:{}};
  const sdk={
   event:{addListener(map,event,callback){calls.events[event]=callback;}},
   LatLng:class{constructor(lat,lng){this.lat=lat;this.lng=lng;}},
   LatLngBounds:class{constructor(){this.points=[];}extend(p){this.points.push(p);}},
-  Map:class{constructor(canvas,options){this.center=options.center;this.level=options.level;calls.map=this;}setBounds(bounds){calls.bounds.push(bounds.points);}setCenter(center){this.center=center;calls.centers.push(center);}getCenter(){return this.center;}panTo(point){calls.pans.push(point);}setLevel(level){this.level=level;calls.levels.push(level);}getLevel(){return this.level;}getBounds(){return {contain:point=>point.lng<126.5};}relayout(){}},
-  CustomOverlay:class{constructor(options){Object.assign(this,options);calls.overlays.push(this);}setMap(map){this.map=map;}setZIndex(value){this.zIndex=value;}}
+  Map:class{constructor(canvas,options){this.center=options.center;this.level=options.level;calls.map=this;}setBounds(bounds){this.level=boundsLevel;calls.bounds.push(bounds.points);}setCenter(center){this.center=center;calls.centers.push(center);}getCenter(){return this.center;}panTo(point){calls.pans.push(point);}setLevel(level){this.level=level;calls.levels.push(level);}getLevel(){return this.level;}getBounds(){return {contain:point=>point.lng<126.5};}relayout(){}},
+  CustomOverlay:class{constructor(options){Object.assign(this,options);(options.content.group?calls.clusters:calls.overlays).push(this);}setMap(map){this.map=map;}setZIndex(value){this.zIndex=value;}}
  };
  const selected=[];
- const view=createMapView(sdk,{},(id,fromMarker)=>selected.push([id,fromMarker]),(place,click)=>({place,click,attributes:{},events:{},loads:0,loadPhoto(){this.loads++;},addEventListener(event,handler){this.events[event]=handler;},setAttribute(key,value){this.attributes[key]=value;}}));
+ const view=createMapView(sdk,{},(id,fromMarker)=>selected.push([id,fromMarker]),(place,click)=>({place,click,attributes:{},events:{},loads:0,loadPhoto(){this.loads++;},addEventListener(event,handler){this.events[event]=handler;},setAttribute(key,value){this.attributes[key]=value;}}),{regionLabels:{a:'지역 A',b:'지역 B'},makeCluster:(group,click)=>({group,click})});
  return {calls,view,selected};
 }
 const cafe={id:1,latitude:33.4,longitude:126.3};
@@ -55,7 +55,7 @@ test('zoom and idle update labels/photos without rebuilding overlays or accumula
  assert.ok(a.content.loads);assert.equal(b.content.loads,0,'off-screen photos wait');
  calls.map.level=4;calls.events.zoom_changed();
  assert.equal(b.content.attributes['data-show-label'],'true');
- calls.map.level=10;calls.events.idle();
+ calls.map.level=8;calls.events.idle();
  assert.equal(b.content.attributes['data-show-label'],'false');
  b.content.events.pointerenter({pointerType:'touch'});
  assert.equal(b.content.attributes['data-show-label'],'false');
@@ -85,6 +85,55 @@ test('photo source is a small local derivative, with category fallback on missin
   assert.equal(image.src,'/static/images/icons/icon-restaurant.webp');
  }
  assert.equal(categoryImage({category_slug:'attraction'}),'/static/images/icons/icon-map.webp');
+});
+
+test('island uses region clusters only; zoom stages detach layers and reuse photos without regrouping',()=>{
+ const {view,calls}=fixture(10);
+ const places=[{...cafe,region:'a'},{...food,region:'b'},{...food,id:3,region:'a'},{id:4,region:'a'}];
+ view.render(places);
+ assert.equal(calls.overlays.length,0,'no photo DOM at first island view');
+ assert.deepEqual(calls.clusters.map(c=>c.content.group.count),[2,1]);
+ assert.ok(calls.clusters.every(c=>c.map));
+ const cluster=calls.clusters[0];cluster.content.click();
+ assert.equal(calls.map.level,8);assert.equal(calls.bounds.at(-1).length,2);
+ assert.equal(calls.overlays.length,3);assert.ok(calls.clusters.every(c=>!c.map));
+ assert.ok(calls.overlays.every(p=>p.map&&p.content.attributes['data-show-label']==='false'));
+ calls.map.level=4;calls.events.zoom_changed();
+ assert.ok(calls.overlays.every(p=>p.content.attributes['data-show-label']==='true'));
+ for(let i=0;i<20;i++){
+  calls.map.level=10;calls.events.zoom_changed();calls.events.idle();
+  assert.ok(calls.overlays.every(p=>!p.map));assert.ok(calls.clusters.every(c=>c.map));
+  calls.map.level=8;calls.events.zoom_changed();
+ }
+ assert.equal(calls.overlays.length,3);assert.equal(calls.clusters.length,2);assert.equal(Object.keys(calls.events).length,2);
+ view.render(places);assert.equal(calls.clusters[0],cluster);
+ view.render([places[1]]);assert.ok(calls.clusters.filter(c=>c.map).length===0);assert.equal(calls.map.level,4);
+ view.fit();assert.equal(calls.map.level,4);
+ view.render([]);assert.ok([...calls.overlays,...calls.clusters].every(c=>!c.map));
+});
+
+test('single-place cluster, region filter, selection and fit-all preserve intended camera modes',()=>{
+ const {view,calls}=fixture(10),places=[{...cafe,region:'a'},{...food,region:'b'}];
+ view.render(places);calls.clusters[1].content.click();assert.equal(calls.map.level,4);assert.equal(calls.centers.at(-1).lng,food.longitude);
+ view.render(places,undefined,false,{region:'a'});assert.equal(calls.map.level,8);
+ view.fit();assert.equal(calls.map.level,10);assert.ok(calls.clusters.every(c=>c.map));
+ view.select(1);assert.equal(calls.map.level,8);assert.equal(calls.pans.at(-1).lng,cafe.longitude);
+ assert.equal(calls.overlays.find(p=>p.content.place.id===1).content.attributes['data-show-label'],'true');
+});
+
+test('nearby radius mode keeps photos even when the radius bounds need a wide level',()=>{
+ const {view,calls}=fixture(10);
+ // locationLayer.mark has a separate DOM dot; the layer is covered by browser QA.
+ // Omit the optional dot point here while still exercising radius framing.
+ const oldDocument=global.document;
+ global.document={createElement:()=>({setAttribute(){}})};
+ try{
+  view.render([cafe,food],{active:true,point:{latitude:33.4,longitude:126.5}});
+  assert.ok(calls.clusters.every(c=>!c.map));
+  const photos=calls.overlays.filter(o=>o.content.place);
+  assert.equal(photos.length,2);assert.ok(photos.every(o=>o.map));
+  calls.map.level=12;calls.events.zoom_changed();assert.ok(photos.every(o=>o.map));
+ }finally{global.document=oldDocument;}
 });
 
 test('current monthly PICK takes priority over explicit verification, independently of category',()=>{

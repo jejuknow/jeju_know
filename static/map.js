@@ -2,6 +2,7 @@
   'use strict';
   const nearby = typeof module !== 'undefined' && module.exports ? require('./nearby.js') : root.JejuNearby;
   const {hasCoordinates} = nearby;
+  const regions = typeof module !== 'undefined' && module.exports ? require('./map-regions.js') : root.MapRegions;
   // Map presentation is separate from the member's review workflow. The API's
   // is_pick already represents the current month; never infer who registered a
   // place from lack of verification, a submitter name, or a legacy default.
@@ -66,83 +67,135 @@
     pin.setAttribute('title',`${place.name} · ${status.label}`);pin.setAttribute('aria-pressed','false');
     pin.addEventListener('click',select);return pin;
   }
-  function createMapView(maps, canvas, onSelect, makePin) {
+  function createMapView(maps, canvas, onSelect, makePin, options={}) {
     const map = new maps.Map(canvas, {center:new maps.LatLng(33.38,126.55), level:10});
-    const pins = new Map();
+    const pins = new Map(), clusters=new Map();
+    let regionFilter=false;
     let visible = [];
     let locationState;
     let selectedId=null;
-    let firstRender=true;
+    let clusterLayoutFrame=null;
     const locator = nearby.locationLayer(maps, map);
     // Existing island view is level 10, a single-place view level 4. Kakao's
     // smaller levels are closer: street/neighbourhood views can show all names.
     function updatePin(pin,id) {
       const selected=id===selectedId,active=selected||pin.hovered||pin.focused;
       pin.node.setAttribute('aria-pressed',String(selected));
-      pin.node.setAttribute('data-show-label',String(active||map.getLevel()<=4));
+      pin.node.setAttribute('data-show-label',String(active||map.getLevel()<=regions.LABEL_LEVEL));
       pin.node.setAttribute('data-hovered',String(!!(pin.hovered||pin.focused)));
       const priority={pick:3,verified:2,user_submitted:1,default:1}[pin.status];
       pin.overlay.setZIndex(selected?6:active?5:priority);
-      if(active||map.getBounds().contain(pin.position))pin.node.loadPhoto?.();
+      if(pin.shown&&(active||map.getBounds().contain(pin.position)))pin.node.loadPhoto?.();
     }
-    function updateViewport(){pins.forEach(updatePin);}
+    function show(item,visible){
+      if(item.shown===visible)return;
+      item.overlay.setMap(visible?map:null);item.shown=visible;
+      if(!visible){item.hovered=false;item.focused=false;}
+    }
+    function updateViewport(){
+      const clustered=!locationState?.active&&map.getLevel()>=regions.CLUSTER_LEVEL;
+      const mode=clustered?'regions':map.getLevel()<=regions.LABEL_LEVEL?'names':'photos';
+      canvas.setAttribute?.('data-marker-mode',mode);
+      // Detach the previous layer first; zoom/idle never creates duplicates.
+      if(clustered){
+        pins.forEach(pin=>show(pin,false));clusters.forEach(cluster=>show(cluster,true));
+      }else{
+        clusters.forEach(cluster=>show(cluster,false));ensurePhotos();pins.forEach(pin=>show(pin,true));
+      }
+      pins.forEach(updatePin);
+      scheduleClusterLayout();
+    }
+    function scheduleClusterLayout(){
+      if(!root.requestAnimationFrame||clusterLayoutFrame!==null)return;
+      clusterLayoutFrame=root.requestAnimationFrame(()=>{
+        clusterLayoutFrame=null;
+        regions.layoutClusters([...clusters.values()].filter(c=>c.shown).map(c=>c.node),canvas);
+      });
+    }
+    function focusPlaces(places){
+      selectedId=null;options.onCluster?.();
+      frame(places,true);
+      if(map.getLevel()>regions.PHOTO_LEVEL)map.setLevel(regions.PHOTO_LEVEL);
+      updateViewport();
+    }
+    function ensurePhotos(){
+      visible.forEach(place=>{
+        if(pins.has(place.id))return;
+        const node=makePin(place,()=>onSelect(place.id,true));
+        const position=new maps.LatLng(place.latitude,place.longitude);
+        const overlay=new maps.CustomOverlay({position,content:node,yAnchor:1,zIndex:1,clickable:true});
+        const pin={node,overlay,position,signature:signature(place),status:placeStatus(place).key,hovered:false,focused:false,shown:false};
+        pins.set(place.id,pin);
+        node.addEventListener('pointerenter',event=>{if(event.pointerType==='mouse'){pin.hovered=true;updatePin(pin,place.id);}});
+        node.addEventListener('pointerleave',()=>{pin.hovered=false;updatePin(pin,place.id);});
+        node.addEventListener('focus',()=>{pin.focused=true;updatePin(pin,place.id);});
+        node.addEventListener('blur',()=>{pin.focused=false;updatePin(pin,place.id);});
+      });
+    }
+    const signature=place=>JSON.stringify([place.name,place.category,place.category_slug,place.thumbnail_url,placeStatus(place).key,place.latitude,place.longitude]);
+    function syncClusters(){
+      const grouped=regions.groupRegions(visible,options.regionLabels);
+      const keys=new Set(grouped.map(g=>g.region));
+      clusters.forEach((cluster,key)=>{if(!keys.has(key)){show(cluster,false);clusters.delete(key);}});
+      grouped.forEach(group=>{
+        const key=group.region,stamp=JSON.stringify([group.label,group.places.map(p=>[p.id,p.latitude,p.longitude])]);
+        const old=clusters.get(key);if(old?.signature===stamp)return;
+        if(old)show(old,false);
+        const node=options.makeCluster(group,()=>focusPlaces(group.places));
+        const overlay=new maps.CustomOverlay({position:new maps.LatLng(group.latitude,group.longitude),content:node,yAnchor:.5,zIndex:2,clickable:true});
+        clusters.set(key,{node,overlay,signature:stamp,shown:false});
+      });
+    }
     maps.event.addListener(map,'idle',updateViewport);
     maps.event.addListener(map,'zoom_changed',updateViewport);
-    function fit(initial=false) {
-      if (locationState?.active) return locator.frame(locationState.point, visible);
-      if (!visible.length) return;
-      // Keep a legacy outlier from shrinking the first Jeju view to the whole
-      // sea. All markers remain available; explicit fit still includes ALL.
-      const island=visible.filter(p=>p.latitude>=33.05&&p.latitude<=33.65&&p.longitude>=126.1&&p.longitude<=127);
-      const framed=initial&&island.length>1&&island.length>=visible.length*.9?island:visible;
-      if (framed.length === 1) {
-        map.setCenter(new maps.LatLng(framed[0].latitude, framed[0].longitude));
-        map.setLevel(4);
-      } else {
-        const bounds = new maps.LatLngBounds();
-        framed.forEach(p => bounds.extend(new maps.LatLng(p.latitude,p.longitude)));
-        map.setBounds(bounds,100,50,70,50);
+    function frame(places,initial=false) {
+      if(!places.length)return;
+      // Camera-only compatibility with the known legacy coordinate outlier.
+      // Counts, groups, selection and explicit fit-all retain every coordinate.
+      const island=places.filter(p=>p.latitude>=33.05&&p.latitude<=33.65&&p.longitude>=126.1&&p.longitude<=127);
+      const framed=initial&&island.length>1&&island.length>=places.length*.9?island:places;
+      if(framed.length===1){
+        map.setCenter(new maps.LatLng(framed[0].latitude,framed[0].longitude));map.setLevel(4);
+      }else{
+        const bounds=new maps.LatLngBounds();framed.forEach(p=>bounds.extend(new maps.LatLng(p.latitude,p.longitude)));
+        if(initial&&canvas.clientWidth<600)map.setBounds(bounds,60,12,45,12);
+        else map.setBounds(bounds,100,50,70,50);
       }
     }
+    function fit(initial=false){
+      if(locationState?.active)locator.frame(locationState.point,visible);
+      else frame(visible,initial);
+    }
     return {
-      render(places, nextLocation, focusLocation = false) {
+      render(places, nextLocation, focusLocation = false, filters={}) {
+        regionFilter=!!filters.region;
         locationState = nextLocation;
         locator.mark(locationState?.point);
         selectedId=null;
         visible = places.filter(hasCoordinates);
-        const ids=new Set(visible.map(p=>p.id));
-        pins.forEach((pin,id)=>{if(!ids.has(id)){pin.overlay.setMap(null);pins.delete(id);}});
-        visible.forEach(place => {
-          const signature=JSON.stringify([place.name,place.category,place.category_slug,place.thumbnail_url,placeStatus(place).key,place.latitude,place.longitude]);
-          const existing=pins.get(place.id);
-          if(existing?.signature===signature)return;
-          existing?.overlay.setMap(null);
-          const node = makePin(place,() => onSelect(place.id,true));
-          const position=new maps.LatLng(place.latitude,place.longitude);
-          const overlay = new maps.CustomOverlay({map,position,content:node,yAnchor:1,zIndex:10,clickable:true});
-          const pin={node,overlay,position,signature,status:placeStatus(place).key,hovered:false,focused:false};
-          pins.set(place.id,pin);
-          node.addEventListener('pointerenter',event=>{if(event.pointerType==='mouse'){pin.hovered=true;updatePin(pin,place.id);}});
-          node.addEventListener('pointerleave',()=>{pin.hovered=false;updatePin(pin,place.id);});
-          node.addEventListener('focus',()=>{pin.focused=true;updatePin(pin,place.id);});
-          node.addEventListener('blur',()=>{pin.focused=false;updatePin(pin,place.id);});
-        });
+        const byId=new Map(visible.map(p=>[p.id,p]));
+        pins.forEach((pin,id)=>{const place=byId.get(id);if(!place||pin.signature!==signature(place)){show(pin,false);pins.delete(id);}});
+        syncClusters();
         // Only explicit filter/search changes and the fit button adjust bounds.
         if (focusLocation && locationState?.point && !locationState.active) {
           locator.frame(locationState.point);
         } else {
-          fit(firstRender);
+          fit(true);
+          if(regionFilter&&!locationState?.active&&visible.length&&map.getLevel()>regions.PHOTO_LEVEL)map.setLevel(regions.PHOTO_LEVEL);
         }
-        if(visible.length)firstRender=false;
         updateViewport();
       },
       select(id) {
-        selectedId=id;updateViewport();
+        selectedId=id;
         const place = visible.find(p => p.id===id);
-        if (place) map.panTo(new maps.LatLng(place.latitude,place.longitude));
+        if (place) {
+          if(map.getLevel()>=regions.CLUSTER_LEVEL)map.setLevel(regions.PHOTO_LEVEL);
+          map.panTo(new maps.LatLng(place.latitude,place.longitude));
+        }
+        updateViewport();
       },
-      resize() { const center=map.getCenter(); map.relayout(); map.setCenter(center); },
-      fit:()=>fit()
+      resize() { const center=map.getCenter(); map.relayout(); map.setCenter(center); scheduleClusterLayout(); },
+      fit(){fit();updateViewport();}
     };
   }
   if (typeof module !== 'undefined' && module.exports) { module.exports={hasCoordinates,placeStatus,cardPresentation,legendStatuses,makeStatusBadge,makeStatusPin,markerImage,categoryImage,createMapView}; return; }
@@ -219,6 +272,10 @@
     notice.hidden=mapped>0 || !!locationState.point || (!state.places.length && mobile.media.matches);
     notice.textContent=state.places.length?'이 조건의 장소는 아직 지도 위치를 준비 중이에요. 목록에서 상세 정보를 확인하세요.':'현재 조건에 맞는 장소가 없습니다.';
   }
+  function clearSelection(){
+    selected.hidden=true;state.selected=null;if(view)view.select(null);
+    list.querySelectorAll('.map-place-card').forEach(card=>{card.classList.remove('is-selected');card.querySelector('button').setAttribute('aria-pressed','false');});
+  }
   function selectPlace(id,fromMarker=false) {
     const place=state.places.find(p=>p.id===id);
     if(!place) return;
@@ -234,10 +291,7 @@
     if(view) view.select(id);
     selected.replaceChildren();
     const close=element('button','map-close','×');close.type='button';close.setAttribute('aria-label','선택한 장소 닫기');
-    close.addEventListener('click',()=>{
-      selected.hidden=true;state.selected=null;if(view)view.select(null);
-      list.querySelectorAll('.map-place-card').forEach(card=>{card.classList.remove('is-selected');card.querySelector('button').setAttribute('aria-pressed','false');});
-    });
+    close.addEventListener('click',clearSelection);
     const body=element('div','map-selected-body');
     const content=element('div','map-selected-content');
     const header=element('div','map-selected-header'),intro=element('div','map-selected-intro');
@@ -287,7 +341,7 @@
     const name=categoryName();
     const places = locationState.active ? nearby.within(state.places, locationState.point, locationState.radius) : state.places;
     const legend=document.getElementById('mapLegendItems');
-    legend.replaceChildren();
+    legend.replaceChildren(element('li','map-legend-note','지도 축소 시 지역별 장소 수로 묶어 표시됩니다.'));
     for(const status of legendStatuses(places)){
       const item=element('li'),icon=element('span',`map-legend-symbol map-status--${status.style}`);
       icon.setAttribute('aria-hidden','true');icon.append(element('span','map-legend-photo',status.key==='user_submitted'?'':status.symbol));
@@ -323,7 +377,7 @@
       const link=element('a','map-card-detail','상세보기 →');link.href=`/place/${encodeURIComponent(place.slug)}`;link.setAttribute('aria-label',`${place.name} 상세보기`);
       card.append(button,link);list.append(card);
     });
-    if(view) view.render(places, locationState, centerOnLocation);
+    if(view) view.render(places, locationState, centerOnLocation, state);
     const focused=places.find(p=>p.slug===focusedSlug);if(focused)selectPlace(focused.id);
     fitButton.disabled=!view||!mapped;
     updateNotice();
@@ -382,7 +436,7 @@
   document.getElementById('mapFilterApply').addEventListener('click',()=>{if(searchFailed)search(false);});
   renderDetails();search(false);
   root.JejunoKakao.load(workspace.dataset.kakaoKey).then(maps=>{
-    view=createMapView(maps,document.getElementById('kakaoMap'),selectPlace,(place,select)=>makeStatusPin(place,select,document));
+    view=createMapView(maps,document.getElementById('kakaoMap'),selectPlace,(place,select)=>makeStatusPin(place,select,document),{regionLabels:taxonomy.region_labels,onCluster:clearSelection,makeCluster:(group,select)=>regions.makeRegionPin(group,select,document)});
     const initialSelection = state.selected;
     if (!searchFailed) render();
     else view.render([], locationState, centerOnLocation);
