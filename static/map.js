@@ -72,6 +72,7 @@
     let visible = [];
     let locationState;
     let selectedId=null;
+    let firstRender=true;
     const locator = nearby.locationLayer(maps, map);
     // Existing island view is level 10, a single-place view level 4. Kakao's
     // smaller levels are closer: street/neighbourhood views can show all names.
@@ -87,15 +88,19 @@
     function updateViewport(){pins.forEach(updatePin);}
     maps.event.addListener(map,'idle',updateViewport);
     maps.event.addListener(map,'zoom_changed',updateViewport);
-    function fit() {
+    function fit(initial=false) {
       if (locationState?.active) return locator.frame(locationState.point, visible);
       if (!visible.length) return;
-      if (visible.length === 1) {
-        map.setCenter(new maps.LatLng(visible[0].latitude, visible[0].longitude));
+      // Keep a legacy outlier from shrinking the first Jeju view to the whole
+      // sea. All markers remain available; explicit fit still includes ALL.
+      const island=visible.filter(p=>p.latitude>=33.05&&p.latitude<=33.65&&p.longitude>=126.1&&p.longitude<=127);
+      const framed=initial&&island.length>1&&island.length>=visible.length*.9?island:visible;
+      if (framed.length === 1) {
+        map.setCenter(new maps.LatLng(framed[0].latitude, framed[0].longitude));
         map.setLevel(4);
       } else {
         const bounds = new maps.LatLngBounds();
-        visible.forEach(p => bounds.extend(new maps.LatLng(p.latitude,p.longitude)));
+        framed.forEach(p => bounds.extend(new maps.LatLng(p.latitude,p.longitude)));
         map.setBounds(bounds,100,50,70,50);
       }
     }
@@ -126,8 +131,9 @@
         if (focusLocation && locationState?.point && !locationState.active) {
           locator.frame(locationState.point);
         } else {
-          fit();
+          fit(firstRender);
         }
+        if(visible.length)firstRender=false;
         updateViewport();
       },
       select(id) {
@@ -136,7 +142,7 @@
         if (place) map.panTo(new maps.LatLng(place.latitude,place.longitude));
       },
       resize() { const center=map.getCenter(); map.relayout(); map.setCenter(center); },
-      fit
+      fit:()=>fit()
     };
   }
   if (typeof module !== 'undefined' && module.exports) { module.exports={hasCoordinates,placeStatus,cardPresentation,legendStatuses,makeStatusBadge,makeStatusPin,markerImage,categoryImage,createMapView}; return; }

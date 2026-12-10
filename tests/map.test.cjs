@@ -39,6 +39,15 @@ test('resize preserves center without repeating fit; missing coordinates do not 
  view.select(999);assert.equal(calls.pans.length,0);view.fit();assert.equal(calls.bounds.length,2);
 });
 
+test('first Jeju view tolerates an outlier but explicit fit and every marker retain it',()=>{
+ const {view,calls}=fixture();
+ const local=Array.from({length:10},(_,i)=>({...cafe,id:i+1,longitude:126.3+i*.01}));
+ view.render([]);view.render([...local,{...food,id:99,longitude:123.49}]);
+ assert.equal(calls.overlays.length,11);assert.equal(calls.bounds[0].length,10);
+ view.fit();assert.equal(calls.bounds[1].length,11);
+ view.select(99);assert.equal(calls.pans[0].lng,123.49);
+});
+
 test('zoom and idle update labels/photos without rebuilding overlays or accumulating listeners',()=>{
  const {view,calls}=fixture();view.render([cafe,food]);
  const [a,b]=calls.overlays;
