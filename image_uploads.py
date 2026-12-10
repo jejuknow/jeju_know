@@ -5,6 +5,7 @@ import re
 import threading
 import uuid
 from contextlib import closing, contextmanager
+from functools import lru_cache
 from pathlib import Path
 
 from PIL import Image, ImageOps, UnidentifiedImageError
@@ -30,6 +31,28 @@ KINDS = {"places": "place_id", "issues": "issue_id"}
 FILE_PATH = re.compile(r"(?:places|issues|ads|best)/[0-9a-f]{32}\.webp\Z")
 PROCESS_SLOTS = threading.BoundedSemaphore(1)
 logger = logging.getLogger(__name__)
+
+
+def marker_thumbnail_url(place):
+    """Only resize registered local photos; never fetch remote URLs on the server."""
+    candidates = [place.get('image_url')]
+    candidates.extend(image.get('url') for image in place.get('images', []))
+    candidates.extend(image.get('url') for image in place.get('merged_images', []))
+    for url in candidates:
+        if re.fullmatch(r'/uploads/places/[0-9a-f]{32}\.webp', url or ''):
+            return url + '?variant=marker'
+    return ''
+
+
+@lru_cache(maxsize=512)
+def _marker_thumbnail(path, modified_ns, size):
+    # Bounded, in-memory derivatives only. Authorization is checked on EVERY
+    # request before this cache, including after an owner hides/deletes a place.
+    with PROCESS_SLOTS, Image.open(path) as source:
+        with ImageOps.fit(source.convert('RGB'), (160, 160), method=Image.Resampling.LANCZOS) as thumb:
+            output = io.BytesIO()
+            thumb.save(output, 'WEBP', quality=78, method=4)
+            return output.getvalue()
 
 
 class ImageError(ValueError):
@@ -291,6 +314,16 @@ class ImageStore:
                        (member and member["id"] == row["author_id"]))) for row in rows)
         if not allowed or not path.is_file():
             return Response(status_code=404)
+        if request.query_params.get('variant') == 'marker':
+            if kind != 'places':
+                return Response(status_code=404)
+            try:
+                stat = path.stat()
+                pixels = _marker_thumbnail(str(path), stat.st_mtime_ns, stat.st_size)
+            except (OSError, ValueError, Image.DecompressionBombError):
+                return Response(status_code=404)
+            return Response(pixels, media_type='image/webp', headers={
+                'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff'})
         return FileResponse(path, media_type="image/webp", headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
 
 

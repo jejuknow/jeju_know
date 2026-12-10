@@ -1,17 +1,18 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {hasCoordinates,placeStatus,cardPresentation,legendStatuses,makeStatusBadge,makeStatusPin,createMapView}=require('../static/map.js');
+const {hasCoordinates,placeStatus,cardPresentation,legendStatuses,makeStatusBadge,makeStatusPin,markerImage,categoryImage,createMapView}=require('../static/map.js');
 const cardStatus=require('../static/place-card-status.js');
 function fixture(){
- const calls={bounds:[],pans:[],overlays:[],centers:[],levels:[]};
+ const calls={bounds:[],pans:[],overlays:[],centers:[],levels:[],events:{}};
  const sdk={
+  event:{addListener(map,event,callback){calls.events[event]=callback;}},
   LatLng:class{constructor(lat,lng){this.lat=lat;this.lng=lng;}},
   LatLngBounds:class{constructor(){this.points=[];}extend(p){this.points.push(p);}},
-  Map:class{constructor(canvas,options){this.center=options.center;}setBounds(bounds){calls.bounds.push(bounds.points);}setCenter(center){this.center=center;calls.centers.push(center);}getCenter(){return this.center;}panTo(point){calls.pans.push(point);}setLevel(level){calls.levels.push(level);}relayout(){}},
+  Map:class{constructor(canvas,options){this.center=options.center;this.level=options.level;calls.map=this;}setBounds(bounds){calls.bounds.push(bounds.points);}setCenter(center){this.center=center;calls.centers.push(center);}getCenter(){return this.center;}panTo(point){calls.pans.push(point);}setLevel(level){this.level=level;calls.levels.push(level);}getLevel(){return this.level;}getBounds(){return {contain:point=>point.lng<126.5};}relayout(){}},
   CustomOverlay:class{constructor(options){Object.assign(this,options);calls.overlays.push(this);}setMap(map){this.map=map;}setZIndex(value){this.zIndex=value;}}
  };
  const selected=[];
- const view=createMapView(sdk,{},(id,fromMarker)=>selected.push([id,fromMarker]),(place,click)=>({place,click,attributes:{},setAttribute(key,value){this.attributes[key]=value;}}));
+ const view=createMapView(sdk,{},(id,fromMarker)=>selected.push([id,fromMarker]),(place,click)=>({place,click,attributes:{},events:{},loads:0,loadPhoto(){this.loads++;},addEventListener(event,handler){this.events[event]=handler;},setAttribute(key,value){this.attributes[key]=value;}}));
  return {calls,view,selected};
 }
 const cafe={id:1,latitude:33.4,longitude:126.3};
@@ -22,10 +23,10 @@ test('only real finite coordinate pairs become markers',()=>{
  const {view,calls}=fixture();view.render([cafe,{id:3,latitude:null,longitude:null}]);
  assert.equal(calls.overlays.length,1);assert.equal(calls.levels[0],4);
 });
-test('changing filter replaces all markers and refits to matching bounds',()=>{
+test('changing filters reuses matching markers, removes others and refits bounds',()=>{
  const {view,calls}=fixture();view.render([cafe,food]);assert.equal(calls.bounds[0].length,2);
- view.render([food]);assert.equal(calls.overlays[0].map,null);assert.equal(calls.overlays[1].map,null);assert.equal(calls.overlays[2].content.place.id,2);
- view.render([]);assert.equal(calls.overlays[2].map,null);assert.equal(calls.overlays.length,3);
+ view.render([food]);assert.equal(calls.overlays[0].map,null);assert.ok(calls.overlays[1].map);assert.equal(calls.overlays.length,2);
+ view.render([]);assert.equal(calls.overlays[1].map,null);assert.equal(calls.overlays.length,2);
 });
 test('list selection pans and highlights; marker selection calls list callback',()=>{
  const {view,calls,selected}=fixture();view.render([cafe,food]);view.select(2);
@@ -36,6 +37,45 @@ test('list selection pans and highlights; marker selection calls list callback',
 test('resize preserves center without repeating fit; missing coordinates do not pan',()=>{
  const {view,calls}=fixture();view.render([cafe,food]);view.resize();view.resize();assert.equal(calls.bounds.length,1);
  view.select(999);assert.equal(calls.pans.length,0);view.fit();assert.equal(calls.bounds.length,2);
+});
+
+test('zoom and idle update labels/photos without rebuilding overlays or accumulating listeners',()=>{
+ const {view,calls}=fixture();view.render([cafe,food]);
+ const [a,b]=calls.overlays;
+ assert.equal(a.content.attributes['data-show-label'],'false');
+ assert.ok(a.content.loads);assert.equal(b.content.loads,0,'off-screen photos wait');
+ calls.map.level=4;calls.events.zoom_changed();
+ assert.equal(b.content.attributes['data-show-label'],'true');
+ calls.map.level=10;calls.events.idle();
+ assert.equal(b.content.attributes['data-show-label'],'false');
+ b.content.events.pointerenter({pointerType:'touch'});
+ assert.equal(b.content.attributes['data-show-label'],'false');
+ b.content.events.pointerenter({pointerType:'mouse'});
+ assert.equal(b.content.attributes['data-show-label'],'true');assert.ok(b.zIndex>a.zIndex);
+ view.select(2);b.content.events.pointerleave();
+ assert.equal(b.content.attributes['data-show-label'],'true');assert.ok(b.content.loads);
+ a.content.events.pointerenter({pointerType:'mouse'});assert.ok(b.zIndex>a.zIndex);
+ view.select(null);assert.equal(b.content.attributes['data-show-label'],'false');
+ for(let i=0;i<20;i++){calls.events.idle();calls.events.zoom_changed();}
+ assert.equal(calls.overlays.length,2);assert.equal(Object.keys(calls.events).length,2);
+ view.render([{...cafe,name:'변경된 이름'},food]);assert.equal(calls.overlays.length,3);
+ assert.equal(a.map,null);assert.ok(b.map);
+});
+
+test('photo source is a small local derivative, with category fallback on missing/failed photos',()=>{
+ const doc={createElement:()=>({events:{},addEventListener(k,v){this.events[k]=v;}})};
+ const url='/uploads/places/'+'a'.repeat(32)+'.webp?variant=marker';
+ const img=markerImage({category_slug:'cafe',thumbnail_url:url},doc);
+ assert.equal(img.src,'/static/images/icons/icon-cafe.webp');
+ img.loadPhoto();assert.equal(img.src,url);img.events.error();
+ assert.equal(img.src,'/static/images/icons/icon-cafe.webp');img.loadPhoto();
+ assert.equal(img.src,'/static/images/icons/icon-cafe.webp','do not retry broken image');
+ img.events.error();assert.equal(img.hidden,true,'no fallback error loop');
+ for(const thumbnail_url of ['https://example.com/huge.jpg','javascript:alert(1)',url.replace('?variant=marker','')]){
+  const image=markerImage({thumbnail_url,category_slug:'food'},doc);image.loadPhoto();
+  assert.equal(image.src,'/static/images/icons/icon-restaurant.webp');
+ }
+ assert.equal(categoryImage({category_slug:'attraction'}),'/static/images/icons/icon-map.webp');
 });
 
 test('current monthly PICK takes priority over explicit verification, independently of category',()=>{
@@ -90,7 +130,7 @@ test('legend only explains user, verified and PICK; defaults never imply member 
 });
 
 test('marker and card share status, with accessible text and a distinct symbol for each status',()=>{
- const doc={createElement:tag=>({tag,children:[],append(child){this.children.push(child);},attributes:{},events:{},setAttribute(k,v){this.attributes[k]=v;},addEventListener(k,v){this.events[k]=v;}})};
+ const doc={createElement:tag=>({tag,children:[],append(...children){this.children.push(...children);},attributes:{},events:{},setAttribute(k,v){this.attributes[k]=v;},addEventListener(k,v){this.events[k]=v;}})};
  for(const data of [{source_type:'user'},{verification_status:'jejuno_verified'},{is_pick:true,verification_status:'jejuno_verified'}]){
   const place={name:'<img onerror=alert(1)>',...data},status=placeStatus(place);
   let clicks=0;
@@ -98,9 +138,10 @@ test('marker and card share status, with accessible text and a distinct symbol f
   assert.ok(pin.className.includes(`map-status--${status.style}`));
   assert.ok(badge.className.includes(`map-status--${status.style}`));
   assert.equal(pin.attributes['data-marker-type'],status.key);
-  assert.equal(pin.children[0].textContent,status.symbol);
-  assert.equal(pin.children[0].attributes['aria-hidden'],'true');
-  assert.doesNotMatch(pin.children[0].textContent,/\d/);
+  assert.equal(pin.children[0].textContent,place.name);
+  assert.equal(pin.children[1].children.length,status.key==='user_submitted'?1:2);
+  if(status.key!=='user_submitted')assert.equal(pin.children[1].children[1].textContent,status.symbol);
+  assert.equal(pin.children[1].attributes['aria-hidden'],'true');
   assert.equal(badge.textContent,`${status.symbol} ${status.label}`);
   assert.ok(pin.attributes['aria-label'].includes(status.label));
   assert.equal(pin.innerHTML,undefined);

@@ -20,6 +20,8 @@ def summary(place, *, map_view=False):
     # PICK uses the editorial reason when its monthly note is empty.
     result['pick_note'] = (place.get('pick_note') or place.get('reason') or '') if place.get('is_pick') else ''
     if map_view:
+        from image_uploads import marker_thumbnail_url
+        result['thumbnail_url'] = marker_thumbnail_url(place)
         result['classification_terms'] = [
             {key: term[key] for key in ('name', 'type')}
             for term in place.get('classification_terms', [])

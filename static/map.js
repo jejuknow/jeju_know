@@ -31,14 +31,39 @@
     badge.textContent=`${status.symbol} ${status.label}`;
     return badge;
   }
+  function categoryImage(place) {
+    const icon={food:'restaurant',cafe:'cafe',attraction:'map'}[place.category_slug]||'map';
+    return `/static/images/icons/icon-${icon}.webp`;
+  }
+  function markerImage(place,doc) {
+    const image=doc.createElement('img'),fallback=categoryImage(place);
+    image.className='map-pin-image is-fallback';image.alt='';image.width=160;image.height=160;
+    image.decoding='async';image.draggable=false;image.src=fallback;
+    const source=/^\/uploads\/places\/[0-9a-f]{32}\.webp\?variant=marker$/.test(place.thumbnail_url||'')?place.thumbnail_url:'';
+    let loaded=false,failed=false;
+    image.addEventListener('error',()=>{
+      if(!failed){failed=true;image.className='map-pin-image is-fallback';image.src=fallback;}
+      else image.hidden=true;
+    });
+    image.loadPhoto=()=>{
+      if(loaded||!source)return;
+      loaded=true;image.className='map-pin-image';image.src=source;
+    };
+    return image;
+  }
   function makeStatusPin(place,select,doc) {
     const status=placeStatus(place),pin=doc.createElement('button');
     pin.className=`map-pin map-status--${status.style}`;pin.type='button';
     pin.setAttribute('data-marker-type',status.key);
-    const shape=doc.createElement('span');shape.className='map-pin-shape';
-    shape.textContent=status.symbol;shape.setAttribute('aria-hidden','true');pin.append(shape);
-    pin.setAttribute('aria-label',`${place.name} 지도 마커 · ${status.label}`);
-    pin.setAttribute('title',status.label);pin.setAttribute('aria-pressed','false');
+    const label=doc.createElement('span');label.className='map-pin-label';label.textContent=place.name;
+    const shape=doc.createElement('span');shape.className='map-pin-photo';shape.setAttribute('aria-hidden','true');
+    const image=markerImage(place,doc);shape.append(image);
+    if(['pick','verified'].includes(status.key)){
+      const badge=doc.createElement('span');badge.className='map-pin-badge';badge.textContent=status.symbol;shape.append(badge);
+    }
+    pin.append(label,shape);pin.loadPhoto=image.loadPhoto;
+    pin.setAttribute('aria-label',`${place.name} 지도 마커 · ${place.category||'장소'} · ${status.label}`);
+    pin.setAttribute('title',`${place.name} · ${status.label}`);pin.setAttribute('aria-pressed','false');
     pin.addEventListener('click',select);return pin;
   }
   function createMapView(maps, canvas, onSelect, makePin) {
@@ -46,7 +71,22 @@
     const pins = new Map();
     let visible = [];
     let locationState;
+    let selectedId=null;
     const locator = nearby.locationLayer(maps, map);
+    // Existing island view is level 10, a single-place view level 4. Kakao's
+    // smaller levels are closer: street/neighbourhood views can show all names.
+    function updatePin(pin,id) {
+      const selected=id===selectedId,active=selected||pin.hovered||pin.focused;
+      pin.node.setAttribute('aria-pressed',String(selected));
+      pin.node.setAttribute('data-show-label',String(active||map.getLevel()<=4));
+      pin.node.setAttribute('data-hovered',String(!!(pin.hovered||pin.focused)));
+      const priority={pick:3,verified:2,user_submitted:1,default:1}[pin.status];
+      pin.overlay.setZIndex(selected?6:active?5:priority);
+      if(active||map.getBounds().contain(pin.position))pin.node.loadPhoto?.();
+    }
+    function updateViewport(){pins.forEach(updatePin);}
+    maps.event.addListener(map,'idle',updateViewport);
+    maps.event.addListener(map,'zoom_changed',updateViewport);
     function fit() {
       if (locationState?.active) return locator.frame(locationState.point, visible);
       if (!visible.length) return;
@@ -63,13 +103,24 @@
       render(places, nextLocation, focusLocation = false) {
         locationState = nextLocation;
         locator.mark(locationState?.point);
-        pins.forEach(pin => pin.overlay.setMap(null));
-        pins.clear();
+        selectedId=null;
         visible = places.filter(hasCoordinates);
+        const ids=new Set(visible.map(p=>p.id));
+        pins.forEach((pin,id)=>{if(!ids.has(id)){pin.overlay.setMap(null);pins.delete(id);}});
         visible.forEach(place => {
+          const signature=JSON.stringify([place.name,place.category,place.category_slug,place.thumbnail_url,placeStatus(place).key,place.latitude,place.longitude]);
+          const existing=pins.get(place.id);
+          if(existing?.signature===signature)return;
+          existing?.overlay.setMap(null);
           const node = makePin(place,() => onSelect(place.id,true));
-          const overlay = new maps.CustomOverlay({map,position:new maps.LatLng(place.latitude,place.longitude),content:node,yAnchor:1,zIndex:1,clickable:true});
-          pins.set(place.id,{node,overlay});
+          const position=new maps.LatLng(place.latitude,place.longitude);
+          const overlay = new maps.CustomOverlay({map,position,content:node,yAnchor:1,zIndex:10,clickable:true});
+          const pin={node,overlay,position,signature,status:placeStatus(place).key,hovered:false,focused:false};
+          pins.set(place.id,pin);
+          node.addEventListener('pointerenter',event=>{if(event.pointerType==='mouse'){pin.hovered=true;updatePin(pin,place.id);}});
+          node.addEventListener('pointerleave',()=>{pin.hovered=false;updatePin(pin,place.id);});
+          node.addEventListener('focus',()=>{pin.focused=true;updatePin(pin,place.id);});
+          node.addEventListener('blur',()=>{pin.focused=false;updatePin(pin,place.id);});
         });
         // Only explicit filter/search changes and the fit button adjust bounds.
         if (focusLocation && locationState?.point && !locationState.active) {
@@ -77,12 +128,10 @@
         } else {
           fit();
         }
+        updateViewport();
       },
       select(id) {
-        pins.forEach((pin,key) => {
-          pin.node.setAttribute('aria-pressed',String(key===id));
-          pin.overlay.setZIndex(key===id?10:1);
-        });
+        selectedId=id;updateViewport();
         const place = visible.find(p => p.id===id);
         if (place) map.panTo(new maps.LatLng(place.latitude,place.longitude));
       },
@@ -90,7 +139,7 @@
       fit
     };
   }
-  if (typeof module !== 'undefined' && module.exports) { module.exports={hasCoordinates,placeStatus,cardPresentation,legendStatuses,makeStatusBadge,makeStatusPin,createMapView}; return; }
+  if (typeof module !== 'undefined' && module.exports) { module.exports={hasCoordinates,placeStatus,cardPresentation,legendStatuses,makeStatusBadge,makeStatusPin,markerImage,categoryImage,createMapView}; return; }
 
   const workspace=document.getElementById('mapWorkspace');
   if (!workspace) return;
@@ -134,11 +183,7 @@
   const regionLabel=value=>({'제주시':'제주시내','서귀포시':'서귀포시내'}[value]||value);
   function thumbnail(place) {
     const frame=element('div','map-thumb');
-    frame.textContent=place.emoji||'📍';
-    if (/^https?:\/\//i.test(place.image_url||'') || /^\/uploads\/places\/[0-9a-f]{32}\.webp$/.test(place.image_url||'')) {
-      const image=element('img');image.src=place.image_url;image.alt='';image.loading='lazy';
-      image.addEventListener('error',()=>image.remove());frame.append(image);
-    }
+    const image=markerImage(place,document);image.loading='lazy';image.loadPhoto();frame.append(image);
     return frame;
   }
   function categoryName() { return filters.labels(state,taxonomy).join(' · ')||'전체'; }
@@ -194,15 +239,12 @@
     header.append(thumbnail(place),intro);
     cardStatus.append(content,cardPresentation(place));
     content.append(header,element('p','map-recommendation',place.one_line||'상세 페이지에서 장소 정보를 확인하세요.'));
-    const attributes=filters.discoveryAttributes(place,taxonomy),discovery=element('dl','map-discovery');
-    for(const [label,value] of [['① 어디',attributes.region],['② 무엇',attributes.what],['③ 누구랑',attributes.companions]]){
-      const row=element('div'),description=element('dd','',value);
-      if(label==='③ 누구랑'&&attributes.moreCompanions){
-        const more=element('a','map-companions-more',` +${attributes.moreCompanions}`);more.href=`/place/${encodeURIComponent(place.slug)}`;more.setAttribute('aria-label',`동행 ${attributes.moreCompanions}개 더 보기`);description.append(more);
-      }
-      row.append(element('dt','',label),description);discovery.append(row);
+    const features=(place.classification_terms||[]).filter(term=>
+      term.type===(place.category_slug==='cafe'?'cafe_feature':'restaurant_subcategory')).slice(0,3);
+    if(features.length){
+      const tags=element('p','map-selected-features');
+      features.forEach(term=>tags.append(element('span','',term.name)));content.append(tags);
     }
-    content.append(discovery);
     if(place.category_slug==='food'&&place.signature_menu){
       const menu=element('p','map-signature-menu','대표메뉴 · '+place.signature_menu.trim().split('\n').filter(Boolean).join(' · '));
       content.append(menu);
@@ -210,7 +252,13 @@
     if(!hasCoordinates(place)) content.append(element('p','map-location-missing','지도 위치 미등록'));
     const link=element('a','detail-link','상세보기 →');link.href=`/place/${encodeURIComponent(place.slug)}`;link.setAttribute('aria-label',`${place.name} 상세보기`);
     const correction=element('a','detail-link','정보 바로잡기');correction.href=`/places/${encodeURIComponent(place.id)}/suggest`;
-    const actions=element('div','map-selected-actions');actions.append(link,correction);
+    const actions=element('div','map-selected-actions');actions.append(link);
+    if(hasCoordinates(place)){
+      const directions=element('a','detail-link','길찾기');
+      directions.href=`https://map.kakao.com/link/to/${encodeURIComponent(place.name)},${place.latitude},${place.longitude}`;
+      directions.target='_blank';directions.rel='noopener noreferrer';actions.append(directions);
+    }
+    actions.append(correction);
     body.append(content,actions);selected.append(close,body);selected.hidden=false;
     if(mobile.media.matches) close.focus({preventScroll:true});
   }
@@ -236,8 +284,9 @@
     legend.replaceChildren();
     for(const status of legendStatuses(places)){
       const item=element('li'),icon=element('span',`map-legend-symbol map-status--${status.style}`);
-      icon.setAttribute('aria-hidden','true');icon.append(element('span','map-pin-shape',status.symbol));
-      item.dataset.markerType=status.key;item.append(icon,element('span','',status.label));legend.append(item);
+      icon.setAttribute('aria-hidden','true');icon.append(element('span','map-legend-photo',status.key==='user_submitted'?'':status.symbol));
+      const text=element('span','',status.label);text.append(element('small','',({unverified:'회색 테두리',verified:'파란 테두리 ✓',pick:'금색 테두리 ★'})[status.style]));
+      item.dataset.markerType=status.key;item.append(icon,text);legend.append(item);
     }
     count.textContent = (locationState.active ? '내 주변 ' + locationState.radius + 'km · ' : '') + `${name} · 총 ${places.length}곳`;
     if (!places.length && mobile.media.matches) count.textContent='조건에 맞는 장소가 없습니다.';
