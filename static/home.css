@@ -31,6 +31,8 @@
 }
 .hero-subtitle span{display:block}
 .hero-story{container-type:inline-size}
+.hero-story h1 :is(span,em){white-space:nowrap}
+@container (min-width:330px){.hero-story h1 em{display:block}}
 .hero-story .hero-subtitle{font-size:16px;line-height:1.7;letter-spacing:-.25px}
 /* Quick navigation inherits the shared Korean word-wrapping policy. */
 .hero-discovery{min-width:0;display:flex;flex-direction:column;gap:14px}

@@ -1,4 +1,4 @@
-{% from '_brand.html' import brand_logo %}
+{% from '_brand.html' import brand_logo with context %}
 {% from '_navigation_icon.html' import navigation_icon %}
 <!doctype html>
 <html lang="ko">
@@ -13,17 +13,18 @@
   <meta name="robots" content="{{ default_seo.robots if default_seo.robots.startswith('noindex') else page_seo.robots }}">
   {% for name, token in verification_meta.items() %}<meta name="{{ name }}" content="{{ token }}">{% endfor %}
   {% if page_seo.canonical %}<link rel="canonical" href="{{ page_seo.canonical }}">{% endif %}
-  <meta property="og:site_name" content="{{ site_settings.site_name }}" />
-  <meta property="og:title" content="{{ page_seo.title or self.title()|striptags|trim }}" />
+  {% set social_title = page_seo.og_title or page_seo.title or self.title()|striptags|trim %}
+  <meta property="og:site_name" content="{{ page_seo.og_site_name or site_settings.site_name }}" />
+  <meta property="og:title" content="{{ social_title }}" />
   <meta property="og:locale" content="ko_KR" />
-  <meta property="og:description" content="{{ page_seo.description }}" />
+  <meta property="og:description" content="{{ page_seo.og_description or page_seo.description }}" />
   {% if page_seo.canonical %}<meta property="og:url" content="{{ page_seo.canonical }}">{% endif %}
   <meta property="og:type" content="website" />
   <meta property="og:image" content="{{ page_seo.image }}" />
-  <meta property="og:image:alt" content="JEJU_KNOW" />
+  <meta property="og:image:alt" content="{{ page_seo.og_site_name or 'JEJU_KNOW' }}" />
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="{{ page_seo.title or self.title()|striptags|trim }}">
-  <meta name="twitter:description" content="{{ page_seo.description }}">
+  <meta name="twitter:title" content="{{ social_title }}">
+  <meta name="twitter:description" content="{{ page_seo.twitter_description or page_seo.description }}">
   <meta name="twitter:image" content="{{ page_seo.image }}">
   {% if page_seo.json_ld %}<script type="application/ld+json">{{ page_seo.json_ld|tojson }}</script>{% endif %}
   {% if page_seo.breadcrumbs %}<script type="application/ld+json">{{ page_seo.breadcrumbs|tojson }}</script>{% endif %}

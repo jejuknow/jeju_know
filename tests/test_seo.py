@@ -50,6 +50,10 @@ class SeoTest(unittest.TestCase):
             self.assertEqual(len(re.findall(r'<h1\b', html)), 1, path)
             self.assertIn(f'rel="canonical" href="{ORIGIN}{path}"', html)
             self.assertIn('name="robots" content="index,follow"', html)
+            if path != '/':
+                self.assertIn(f'property="og:title" content="{title}"', html)
+                self.assertIn(f'name="twitter:description" content="{description}"', html)
+                self.assertNotIn('property="og:site_name" content="제주노 JEJU_KNOW"', html)
             if path in ('/', '/find', '/map', '/new'):
                 self.assertIn('/place/' + places[0]['slug'], html)
                 self.assertIn('SEO 장소 cafe', html)
@@ -62,10 +66,40 @@ class SeoTest(unittest.TestCase):
             self.assertEqual(schemas[1]['itemListElement'][-1]['item'], ORIGIN + '/place/' + p['slug'])
             self.assertNotIn('aggregateRating', schemas[0])
             self.assertNotIn('priceRange', schemas[0])
+
+    def test_home_brand_and_social_metadata_before_javascript(self):
         home = self.visitor.get('/').text
-        site = json.loads(re.search(r'<script type="application/ld\+json">(.*?)</script>', home, re.S)[1])
-        self.assertEqual(site['publisher']['logo'], ORIGIN + '/static/images/brand/jeju_know-logo.png')
-        self.assertEqual(site['publisher']['sameAs'], ['https://www.instagram.com/jeju_know/'])
+        self.assertIn('<title>제주노 JEJU_KNOW | 제주 맛집·카페·가볼 곳·EVENT 추천</title>', home)
+        self.assertNotIn('name="keywords"', home)
+        title = '제주노 JEJU_KNOW | 내가 다시 가고 싶은 제주 기록'
+        image = ORIGIN + '/static/images/brand/default-og.png'
+        expected = {
+            'description': '제주노(JEJU_KNOW)가 직접 기록한 제주 맛집·카페·가볼 곳과 신상 장소, 행사·공연·체험·혜택 정보를 한곳에서 찾아보세요. 확인된 정보와 JEJU_KNOW PICK을 구분해 제공합니다.',
+            'og:title': title, 'og:url': ORIGIN + '/', 'og:image': image,
+            'og:site_name': '제주노 JEJU_KNOW', 'og:type': 'website', 'og:locale': 'ko_KR',
+            'og:description': '제주 맛집·카페·가볼 곳부터 신상 장소와 EVENT까지. 제주노가 기록한 제주 정보를 FIND·MAP·NEW·EVENT·BEST로 만나보세요.',
+            'twitter:card': 'summary_large_image', 'twitter:title': title, 'twitter:image': image,
+            'twitter:description': '제주 맛집·카페·가볼 곳부터 신상 장소와 EVENT까지. 제주노가 기록한 제주 정보를 만나보세요.',
+        }
+        for key, value in expected.items():
+            attr = 'property' if key.startswith('og:') else 'name'
+            self.assertEqual(re.findall(f'<meta {attr}="{key}" content="([^"]*)"', home), [value])
+        scripts = re.findall(r'<script type="application/ld\+json">(.*?)</script>', home, re.S)
+        self.assertEqual(len(scripts), 1)
+        graph = json.loads(scripts[0])['@graph']
+        self.assertCountEqual([node['@type'] for node in graph], ['Organization', 'WebSite'])
+        nodes = {node['@type']: node for node in graph}
+        for node in graph:
+            self.assertEqual(node['@id'], ORIGIN + '/#' + node['@type'].lower())
+            self.assertEqual((node['name'], node['alternateName'], node['url']), ('제주노', 'JEJU_KNOW', ORIGIN + '/'))
+        site, org = nodes['WebSite'], nodes['Organization']
+        self.assertEqual(site['publisher'], {'@id': org['@id']})
+        self.assertEqual(site['inLanguage'], 'ko-KR')
+        self.assertEqual(org['logo'], ORIGIN + '/static/images/brand/jeju_know-logo.png')
+        self.assertEqual(org['sameAs'], ['https://www.instagram.com/jeju_know/'])
+        self.execute("INSERT OR REPLACE INTO site_settings(key,value) VALUES ('instagram_url',?)",
+                     (json.dumps('https://www.instagram.com/unconfirmed/'),))
+        self.assertNotIn('"sameAs"', self.visitor.get('/').text)
 
     def test_filtered_ssr_matches_existing_api_and_private_policy(self):
         visible = self.place(name='조천 공개 카페', region='조천')
@@ -131,6 +165,7 @@ class SeoTest(unittest.TestCase):
         root = ET.fromstring(response.content)
         ns = {'s': 'http://www.sitemaps.org/schemas/sitemap/0.9'}
         entries = {node.find('s:loc', ns).text: node.findtext('s:lastmod', namespaces=ns) for node in root}
+        self.assertIn(ORIGIN + '/', entries)
         self.assertIn(ORIGIN + '/partnership', entries)
         self.assertEqual(entries[ORIGIN + '/place/' + public['slug']], '2026-10-01')
         self.assertIsNone(entries[ORIGIN + '/best/seo-best'])

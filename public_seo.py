@@ -11,7 +11,8 @@ FILTER_PAGES = {'/', '/find', '/map', '/places', '/new', '/news'}
 PAGES = {
     '/privacy': ('개인정보처리방침 | JEJU_KNOW', 'JEJU_KNOW의 개인정보 수집 항목, 이용 목적, 보관 상태 및 이용자 권리 안내입니다.'),
     '/terms': ('이용약관 | JEJU_KNOW', 'JEJU_KNOW의 회원계정, 사용자 콘텐츠 및 서비스 이용 안내입니다.'),
-    '/': ('JEJU_KNOW | 제주노의 맛집·카페·행사 추천', '제주노가 기록한 제주 맛집, 카페, 가볼 곳과 행사·이슈를 지역·취향·동행에 맞게 찾아보세요.'),
+    '/': ('제주노 JEJU_KNOW | 제주 맛집·카페·가볼 곳·EVENT 추천',
+          '제주노(JEJU_KNOW)가 직접 기록한 제주 맛집·카페·가볼 곳과 신상 장소, 행사·공연·체험·혜택 정보를 한곳에서 찾아보세요. 확인된 정보와 JEJU_KNOW PICK을 구분해 제공합니다.'),
     '/find': ('제주 취향 장소 찾기 | JEJU_KNOW', '제주 지역, 장소 종류, 동행과 카페·맛집 특징을 선택해 취향에 맞는 장소를 찾아보세요. 검색한 장소는 지도에서도 확인할 수 있습니다.'),
     '/map': ('제주 맛집·카페 지도 | JEJU_KNOW', '제주 맛집과 카페, 가볼 곳의 위치를 지도에서 살펴보세요. 지역과 카테고리로 탐색하고 장소별 정보와 추천 이유를 확인하세요.'),
     '/new': ('제주 신상 맛집·카페 NEW | JEJU_KNOW', '최근 6개월 사이에 문을 연 제주 맛집·카페와 새 소식으로 소개하는 장소를 모았습니다. 오픈 정보와 확인 상태를 함께 살펴보세요.'),
@@ -96,15 +97,22 @@ def page_metadata(request, description, settings=None):
     if path in PAGES:
         result['title'], result['description'] = PAGES[path]
     if path == '/':
-        organization = {'@type': 'Organization', '@id': ORIGIN + '/#organization',
-                        'name': 'JEJU_KNOW', 'alternateName': '제주노', 'url': ORIGIN + '/',
+        result.update(
+            og_site_name='제주노 JEJU_KNOW',
+            og_title='제주노 JEJU_KNOW | 내가 다시 가고 싶은 제주 기록',
+            og_description='제주 맛집·카페·가볼 곳부터 신상 장소와 EVENT까지. 제주노가 기록한 제주 정보를 FIND·MAP·NEW·EVENT·BEST로 만나보세요.',
+            twitter_description='제주 맛집·카페·가볼 곳부터 신상 장소와 EVENT까지. 제주노가 기록한 제주 정보를 만나보세요.',
+        )
+        brand = {'name': '제주노', 'alternateName': 'JEJU_KNOW', 'url': ORIGIN + '/'}
+        organization = {**brand, '@type': 'Organization', '@id': ORIGIN + '/#organization',
                         'logo': ORIGIN + '/static/images/brand/jeju_know-logo.png'}
-        instagram = (settings or {}).get('instagram_url', '')
-        if instagram.startswith('https://www.instagram.com/'):
+        # Only the confirmed brand profile identifies the publisher.
+        instagram = (settings or {}).get('instagram_url')
+        if instagram == 'https://www.instagram.com/jeju_know/':
             organization['sameAs'] = [instagram]
-        result['json_ld'] = {'@context': 'https://schema.org', '@type': 'WebSite',
-                             'name': 'JEJU_KNOW', 'alternateName': '제주노', 'url': ORIGIN + '/',
-                             'publisher': organization}
+        website = {**brand, '@type': 'WebSite', '@id': ORIGIN + '/#website',
+                   'inLanguage': 'ko-KR', 'publisher': {'@id': organization['@id']}}
+        result['json_ld'] = {'@context': 'https://schema.org', '@graph': [organization, website]}
     elif path in ('/contact', '/contact/sent'):
         result.update(title='문의하기 | JEJU_KNOW', description='JEJU_KNOW 광고·제휴, 협업 및 홈페이지 관련 문의를 남겨주세요.',
                       robots='noindex,follow', canonical=ORIGIN + '/contact')

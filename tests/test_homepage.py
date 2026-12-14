@@ -97,8 +97,9 @@ class HomepageTest(unittest.TestCase):
         page=self.client.get('/')
         positions=[page.text.index(f'id="{identifier}"') for identifier in ('finder','today','places','pick','collections')]
         self.assertEqual(positions,sorted(positions))
-        self.assertIn('<h1>내가 다시 가고 싶은<br><em>제주 기록</em></h1>',page.text)
-        self.assertIn('<span>맛집•카페•행사 부터 제주 소식까지.</span><span>제주노의 추천과 함께 모은 장소 정보를 만나보세요.</span>',page.text)
+        self.assertIn('<h1>제주노가 다시 <span>가고 싶은</span> <em>제주 기록</em></h1>',page.text)
+        self.assertIn('<span>맛집·카페·행사부터 제주 소식까지.</span> <span>제주노의 추천과 함께 모은 장소 정보를 만나보세요.</span>',page.text)
+        self.assertEqual(page.text.count('alt="제주노 JEJU_KNOW"'),2)
         self.assertIn('href="/map?pick=current">JEJU_KNOW PICK 보기',page.text)
         self.assertIn('선택사항',page.text)
         self.assertIn('id="allResultsBtn" href="/places"',page.text)
@@ -106,7 +107,7 @@ class HomepageTest(unittest.TestCase):
         self.assertIn('href="/news"',page.text)
         for path in ('/news','/partnership'):
             html=self.client.get(path).text
-            self.assertIn('>ISSUE</a>',html)
+            self.assertIn('>EVENT</a>',html)
             self.assertIn('aria-controls="siteNav"',html)
         self.assertEqual(self.client.get('/map').status_code,200)
 

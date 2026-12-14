@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_home_banner.html" import banner %}
-{% block head %}<link rel="stylesheet" href="/static/home.css?v=20261109-issue-spacing">{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/home.css?v=20261214-brand">{% endblock %}
 {% from '_user_status.html' import schedule_badge %}
 {% block body %}
 <main id="top">
@@ -11,8 +11,8 @@
     <div class="wrap editorial-hero-inner">
       <div class="hero-story">
         <span class="hero-pill">JEJU LOCAL CURATION</span>
-        <h1>내가 다시 가고 싶은<br><em>제주 기록</em></h1>
-        <p class="hero-subtitle"><span>맛집•카페•행사 부터 제주 소식까지.</span><span>제주노의 추천과 함께 모은 장소 정보를 만나보세요.</span></p>
+        <h1>제주노가 다시 <span>가고 싶은</span> <em>제주 기록</em></h1>
+        <p class="hero-subtitle"><span>맛집·카페·행사부터 제주 소식까지.</span> <span>제주노의 추천과 함께 모은 장소 정보를 만나보세요.</span></p>
         <div class="hero-actions">
           <a class="hero-primary" href="#finder">내 조건으로 장소 찾기</a>
           {% if site_settings.home_pick %}<a class="hero-secondary" href="/map?pick=current">JEJU_KNOW PICK 보기</a>{% endif %}
