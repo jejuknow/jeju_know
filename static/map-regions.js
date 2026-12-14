@@ -5,11 +5,13 @@
   const CLUSTER_LEVEL=9, PHOTO_LEVEL=8, LABEL_LEVEL=4;
   // Each leader is an actual place. Test adjacent cells too, so a grid edge
   // cannot split two neighbours. A member never extends a group's reach.
-  function groupPhotos(places,project,priority,spacing){
+  function groupPhotos(places,project,photoPriority,spacing){
     const cells=new Map(),groups=[];
-    const sorted=places.map((place,index)=>({place,index,rank:priority(place)}))
-      .sort((a,b)=>b.rank-a.rank||a.index-b.index||a.place.id-b.place.id);
-    for(const {place} of sorted){
+    // First member wins the photo. Prefer usable thumbnails, then editorial
+    // priority, then the service's order in the complete filtered response.
+    const sorted=places.map((place,index)=>({place,index,...photoPriority(place)}))
+      .sort((a,b)=>Number(!!b.image)-Number(!!a.image)||b.layer-a.layer||a.index-b.index);
+    for(const {place,image,layer,hasPick,hasVerified} of sorted){
       const {x,y}=project(place),col=Math.floor(x/spacing),row=Math.floor(y/spacing);
       let nearest=null,distance=Infinity;
       for(let i=col-1;i<=col+1;i++)for(let j=row-1;j<=row+1;j++){
@@ -20,9 +22,14 @@
           nearest=group;distance=d;
         }
       }
-      if(nearest)nearest.places.push(place);
-      else{
-        const group={x,y,representative:place,places:[place]};
+      if(nearest){
+        nearest.places.push(place);
+        // The displayed photo and the highest status in a group may differ.
+        nearest.hasPick ||= hasPick;
+        nearest.hasVerified ||= hasVerified;
+        nearest.layer=Math.max(nearest.layer,layer);
+      }else{
+        const group={x,y,representative:place,image,places:[place],layer,hasPick,hasVerified};
         cells.set(col+':'+row,group);groups.push(group);
       }
     }
@@ -40,7 +47,7 @@
     const labels=[];
     for(const entry of entries){
       const {pin,label}=entry;
-      const show=pin.priority>=5||(!labels.some(rect=>overlaps(rect,label))&&
+      const show=pin.active||(!labels.some(rect=>overlaps(rect,label))&&
         !entries.some(other=>other!==entry&&overlaps(other.photo,label)));
       if(show)labels.push(label);
       pin.node.setAttribute('data-show-label',String(show));

@@ -143,6 +143,42 @@ test('photo cluster zooms to its own members, switches to names, and never dupli
  view.render([]);assert.equal(active().length,0);
 });
 
+test('coincident overlays keep selected > mouse or keyboard > PICK > verified > user after zoom',()=>{
+ const {view,calls}=fixture(8);
+ const places=[{...cafe,source_type:'user'},{...cafe,id:2,verification_status:'jejuno_verified'},
+   {...cafe,id:3,is_pick:true}];
+ const active=()=>calls.overlays.filter(o=>o.map);
+ const zoom=level=>{calls.map.level=level;calls.events.zoom_changed();calls.events.idle();};
+ const levels=()=>active().map(o=>o.zIndex);
+ view.render(places);
+ for(let i=0;i<3;i++){
+   assert.deepEqual(levels(),[3]);
+   assert.equal(active()[0].content.photoGroup.representative.id,3);
+   zoom(4);assert.deepEqual(levels(),[1,2,3]);
+   const [user,verified]=active().map(o=>o.content);
+   user.events.pointerenter({pointerType:'touch'});assert.deepEqual(levels(),[1,2,3]);
+   view.select(1);verified.events.pointerenter({pointerType:'mouse'});
+   assert.deepEqual(levels(),[6,5,3]);assert.equal(user.attributes['data-show-label'],'true');
+   verified.events.pointerleave();view.select(3);assert.deepEqual(levels(),[1,2,6]);
+   assert.equal(user.attributes['aria-pressed'],'false');
+   user.matches=()=>false;user.events.focus();assert.deepEqual(levels(),[1,2,6]);
+   user.matches=()=>true;user.events.focus();assert.deepEqual(levels(),[5,2,6]);
+   user.events.blur();zoom(8);
+ }
+ assert.equal(Object.keys(calls.events).length,2);
+});
+test('a non-representative PICK changes the cluster layer even when the photo and member IDs stay the same',()=>{
+ const {view,calls}=fixture(8);
+ const lead={...cafe,thumbnail_url:'/uploads/places/'+'b'.repeat(32)+'.webp?variant=marker'};
+ for(const [status,z] of [[{},1],[{is_pick:true},3],[{verification_status:'jejuno_verified'},2],[{},1]]){
+   view.render([lead,{...cafe,id:2,...status}]);
+   const active=calls.overlays.filter(o=>o.map);
+   assert.equal(active.length,1);assert.equal(active[0].zIndex,z);
+   assert.equal(active[0].content.photoGroup.hasPick,z===3);
+   assert.equal(active[0].content.photoGroup.representative.id,lead.id);
+ }
+});
+
 test('nearby radius mode keeps photos even when the radius bounds need a wide level',()=>{
  const {view,calls}=fixture(10);
  // locationLayer.mark has a separate DOM dot; the layer is covered by browser QA.

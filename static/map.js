@@ -12,9 +12,13 @@
     user_submitted:{key:'user_submitted',style:'unverified',symbol:'●',label:'사용자 등록'},
     default:{key:'default',style:'unverified',symbol:'',label:'일반 장소'}
   };
+  // Layer 4 is reserved for the existing current-location dot in nearby.js.
+  const layers={regular:1,verified:2,pick:3,hover:5,selected:6};
+  const isPick=place=>place.is_pick===true||place.is_pick===1;
+  const isVerified=place=>place.verification_status==='jejuno_verified';
   function placeStatus(place) {
-    if(place.is_pick===true||place.is_pick===1)return markerStates.pick;
-    if(place.verification_status==='jejuno_verified')return markerStates.verified;
+    if(isPick(place))return markerStates.pick;
+    if(isVerified(place))return markerStates.verified;
     if(place.source_type==='user')return markerStates.user_submitted;
     return markerStates.default;
   }
@@ -37,8 +41,10 @@
     return `/static/images/icons/icon-${icon}.webp`;
   }
   const thumbnailSource=place=>/^\/uploads\/places\/[0-9a-f]{32}\.webp\?variant=marker$/.test(place.thumbnail_url||'')?place.thumbnail_url:'';
-  const priority=place=>({pick:3,verified:2,user_submitted:1,default:1})[placeStatus(place).key];
-  const photoPriority=place=>(thumbnailSource(place)?4:0)+priority(place);
+  const priority=place=>isPick(place)?layers.pick:isVerified(place)?layers.verified:layers.regular;
+  const photoPriority=place=>({
+    image:thumbnailSource(place),layer:priority(place),hasPick:isPick(place),hasVerified:isVerified(place)
+  });
   function markerImage(place,doc) {
     const image=doc.createElement('img'),fallback=categoryImage(place);
     image.className='map-pin-image is-fallback';image.alt='';image.width=160;image.height=160;
@@ -59,10 +65,10 @@
     const place=group.representative,count=group.places.length;
     const button=doc.createElement('button');button.type='button';button.className='map-photo-cluster';
     button.setAttribute('data-count',String(count));button.setAttribute('data-place-id',String(place.id));
-    button.setAttribute('aria-label',`${place.name} 외 ${count-1}곳, 총 ${count}곳 확대해서 보기`);
+    button.setAttribute('aria-label',`${place.name} 외 ${count-1}곳, 총 ${count}곳${group.hasPick?', JEJU_KNOW PICK 포함':''} 확대해서 보기`);
     const number=doc.createElement('span');number.className='map-photo-count';number.textContent='+'+(count-1);
     button.append(image,number);button.loadPhoto=image.loadPhoto;
-    if(placeStatus(place).key==='pick'&&thumbnailSource(place)){
+    if(group.hasPick){
       const star=doc.createElement('span');star.className='map-pin-badge map-status--pick';
       star.textContent='★';star.setAttribute('aria-hidden','true');button.append(star);
     }
@@ -74,6 +80,7 @@
   function makeStatusPin(place,select,doc,image=markerImage(place,doc)) {
     const status=placeStatus(place),pin=doc.createElement('button');
     pin.className=`map-pin map-status--${status.style}`;pin.type='button';
+    pin.setAttribute('data-place-id',String(place.id));
     pin.setAttribute('data-marker-type',status.key);
     const label=doc.createElement('span');label.className='map-pin-label';label.textContent=place.name;
     const shape=doc.createElement('span');shape.className='map-pin-photo';shape.setAttribute('aria-hidden','true');
@@ -118,11 +125,12 @@
     }
     function updatePin(pin){
       if(pin.group)return;
-      const selected=pin.place.id===selectedId,active=selected||pin.hovered||pin.focused;
+      const selected=pin.place.id===selectedId,active=!!(selected||pin.hovered||pin.focused);
       pin.node.setAttribute('aria-pressed',String(selected));
       pin.node.setAttribute('data-show-label',String(active||map.getLevel()<=regions.LABEL_LEVEL));
       pin.node.setAttribute('data-hovered',String(!!(pin.hovered||pin.focused)));
-      pin.priority=selected?6:active?5:priority(pin.place);
+      pin.active=active;
+      pin.priority=selected?layers.selected:active?layers.hover:priority(pin.place);
       pin.overlay.setZIndex(pin.priority);
       if(active||map.getBounds().contain(pin.position))pin.node.loadPhoto?.();
     }
@@ -131,7 +139,8 @@
       const node=group?options.makePhotoCluster(group,()=>expandGroup(group),image)
         :makePin(place,()=>onSelect(place.id,true),image);
       const point=position(place);
-      const overlay=new maps.CustomOverlay({position:point,content:node,yAnchor:1,zIndex:2,clickable:true});
+      const zIndex=group?group.layer:priority(place);
+      const overlay=new maps.CustomOverlay({position:point,content:node,yAnchor:1,zIndex,clickable:true});
       const pin={node,overlay,position:point,place,group,signature:stamp};
       pins.set(place.id,pin);
       if(!group){
@@ -140,7 +149,9 @@
         }
         node.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse')interact('hovered',true);});
         node.addEventListener('pointerleave',()=>interact('hovered',false));
-        node.addEventListener('focus',()=>interact('focused',true));
+        // A mouse click can retain focus after pointerleave. Only keyboard
+        // focus should keep a previously selected pin above the other pins.
+        node.addEventListener('focus',()=>interact('focused',node.matches(':focus-visible')));
         node.addEventListener('blur',()=>interact('focused',false));
       }
       overlay.setMap(map);
@@ -199,7 +210,7 @@
           const place=entry.representative,{x,y}=project(place);
           if(place.id!==selectedId&&width&&height&&(x< -90||x>width+90||y< -10||y>height+110))continue;
           const group=entry.places?.length>1?entry:null;
-          const stamp=signature(place)+(group?':'+group.places.map(p=>p.id).join(','):'');
+          const stamp=signature(place)+(group?JSON.stringify([group.hasPick,group.hasVerified,group.places.map(p=>p.id)]):'');
           wanted.set(place.id,{place,group,stamp});
         }
         pins.forEach((pin,id)=>{if(wanted.get(id)?.stamp!==pin.signature)release(pin);});
@@ -435,7 +446,7 @@
     const name=categoryName();
     const places = locationState.active ? nearby.within(state.places, locationState.point, locationState.radius) : state.places;
     const legend=document.getElementById('mapLegendItems');
-    legend.replaceChildren(element('li','map-legend-note','지역별 장소 수를 눌러 확대해 보세요. 가까운 장소는 사진으로 묶어 표시해요. +3은 사진 속 장소 외 3곳을 뜻해요.'));
+    legend.replaceChildren(element('li','map-legend-note','지역을 눌러 확대해 보세요. +3은 사진 속 장소 외 3곳, ★는 묶음에 PICK이 포함됐다는 뜻이에요. 겹치면 PICK과 확인 장소가 먼저 보여요.'));
     for(const status of legendStatuses(places)){
       const item=element('li'),icon=element('span',`map-legend-symbol map-status--${status.style}`);
       icon.setAttribute('aria-hidden','true');icon.append(element('span','map-legend-photo',status.key==='user_submitted'?'':status.symbol));
