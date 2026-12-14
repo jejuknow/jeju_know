@@ -8,11 +8,11 @@ function fixture(boundsLevel=8){
   event:{addListener(map,event,callback){calls.events[event]=callback;}},
   LatLng:class{constructor(lat,lng){this.lat=lat;this.lng=lng;}},
   LatLngBounds:class{constructor(){this.points=[];}extend(p){this.points.push(p);}},
-  Map:class{constructor(canvas,options){this.center=options.center;this.level=options.level;calls.map=this;}setBounds(bounds){this.level=boundsLevel;calls.bounds.push(bounds.points);}setCenter(center){this.center=center;calls.centers.push(center);}getCenter(){return this.center;}panTo(point){calls.pans.push(point);}setLevel(level){this.level=level;calls.levels.push(level);}getLevel(){return this.level;}getBounds(){return {contain:point=>point.lng<126.5};}relayout(){}},
+  Map:class{constructor(canvas,options){this.center=options.center;this.level=options.level;calls.map=this;}setBounds(bounds){this.level=boundsLevel;calls.bounds.push(bounds.points);}setCenter(center){this.center=center;calls.centers.push(center);}getCenter(){return this.center;}panTo(point){calls.pans.push(point);}setLevel(level){this.level=level;calls.levels.push(level);}getLevel(){return this.level;}getProjection(){return {containerPointFromCoords:p=>({x:p.lng*10000,y:p.lat*10000})};}getBounds(){return {contain:point=>point.lng<126.5};}relayout(){}},
   CustomOverlay:class{constructor(options){Object.assign(this,options);(options.content.group?calls.clusters:calls.overlays).push(this);}setMap(map){this.map=map;}setZIndex(value){this.zIndex=value;}}
  };
  const selected=[];
- const view=createMapView(sdk,{},(id,fromMarker)=>selected.push([id,fromMarker]),(place,click)=>({place,click,attributes:{},events:{},loads:0,loadPhoto(){this.loads++;},addEventListener(event,handler){this.events[event]=handler;},setAttribute(key,value){this.attributes[key]=value;}}),{regionLabels:{a:'지역 A',b:'지역 B'},makeCluster:(group,click)=>({group,click})});
+ const view=createMapView(sdk,{},(id,fromMarker)=>selected.push([id,fromMarker]),(place,click)=>({place,click,attributes:{},events:{},loads:0,loadPhoto(){this.loads++;},addEventListener(event,handler){this.events[event]=handler;},setAttribute(key,value){this.attributes[key]=value;}}),{regionLabels:{a:'지역 A',b:'지역 B'},makeCluster:(group,click)=>({group,click}),makePhotoCluster:(group,click)=>({photoGroup:group,click})});
  return {calls,view,selected};
 }
 const cafe={id:1,latitude:33.4,longitude:126.3};
@@ -87,9 +87,9 @@ test('photo source is a small local derivative, with category fallback on missin
  assert.equal(categoryImage({category_slug:'attraction'}),'/static/images/icons/icon-map.webp');
 });
 
-test('island uses region clusters only; zoom stages detach layers and reuse photos without regrouping',()=>{
+test('island uses region clusters only; zoom removes inactive layers and retains one listener per event',()=>{
  const {view,calls}=fixture(10);
- const places=[{...cafe,region:'a'},{...food,region:'b'},{...food,id:3,region:'a'},{id:4,region:'a'}];
+ const places=[{...cafe,region:'a'},{...food,region:'b'},{...food,id:3,longitude:126.7,region:'a'},{id:4,region:'a'}];
  view.render(places);
  assert.equal(calls.overlays.length,0,'no photo DOM at first island view');
  assert.deepEqual(calls.clusters.map(c=>c.content.group.count),[2,1]);
@@ -105,7 +105,7 @@ test('island uses region clusters only; zoom stages detach layers and reuse phot
   assert.ok(calls.overlays.every(p=>!p.map));assert.ok(calls.clusters.every(c=>c.map));
   calls.map.level=8;calls.events.zoom_changed();
  }
- assert.equal(calls.overlays.length,3);assert.equal(calls.clusters.length,2);assert.equal(Object.keys(calls.events).length,2);
+ assert.equal(calls.overlays.filter(p=>p.map).length,3);assert.equal(calls.clusters.length,2);assert.equal(Object.keys(calls.events).length,2);
  view.render(places);assert.equal(calls.clusters[0],cluster);
  view.render([places[1]]);assert.ok(calls.clusters.filter(c=>c.map).length===0);assert.equal(calls.map.level,4);
  view.fit();assert.equal(calls.map.level,4);
@@ -117,8 +117,30 @@ test('single-place cluster, region filter, selection and fit-all preserve intend
  view.render(places);calls.clusters[1].content.click();assert.equal(calls.map.level,4);assert.equal(calls.centers.at(-1).lng,food.longitude);
  view.render(places,undefined,false,{region:'a'});assert.equal(calls.map.level,8);
  view.fit();assert.equal(calls.map.level,10);assert.ok(calls.clusters.every(c=>c.map));
- view.select(1);assert.equal(calls.map.level,8);assert.equal(calls.pans.at(-1).lng,cafe.longitude);
- assert.equal(calls.overlays.find(p=>p.content.place.id===1).content.attributes['data-show-label'],'true');
+ view.select(1);assert.equal(calls.map.level,4);assert.equal(calls.pans.at(-1).lng,cafe.longitude);
+ assert.equal(calls.overlays.find(p=>p.map&&p.content.place.id===1).content.attributes['data-show-label'],'true');
+});
+
+test('photo cluster zooms to its own members, switches to names, and never duplicates a list selection',()=>{
+ const {view,calls}=fixture(8);
+ const close={...cafe,id:3,longitude:126.301};
+ const active=()=>calls.overlays.filter(o=>o.map);
+ view.render([cafe,food,close]);
+ const cluster=active().find(o=>o.content.photoGroup);
+ assert.deepEqual(cluster.content.photoGroup.places.map(p=>p.id),[1,3]);
+ assert.equal(active().length,2);
+ cluster.content.click();
+ assert.equal(calls.bounds.at(-1).length,2);
+ assert.ok(calls.map.level<8);
+ view.select(3);
+ assert.equal(calls.map.level,4);
+ assert.equal(active().length,3);
+ assert.equal(active().find(o=>o.content.place.id===3).content.attributes['aria-pressed'],'true');
+ assert.ok(active().every(o=>o.content.attributes['data-show-label']==='true'));
+ calls.map.level=8;calls.events.zoom_changed();calls.events.idle();
+ assert.equal(active().length,2);
+ view.render([cafe,food]);assert.ok(active().every(o=>o.content.place));
+ view.render([]);assert.equal(active().length,0);
 });
 
 test('nearby radius mode keeps photos even when the radius bounds need a wide level',()=>{

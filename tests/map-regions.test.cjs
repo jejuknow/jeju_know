@@ -1,8 +1,60 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {groupRegions,makeRegionPin,packRegions}=require('../static/map-regions.js');
+const {groupPhotos,layoutNames}=require('../static/map-regions.js');
+const {photoPriority,makePhotoCluster}=require('../static/map.js');
 const labels={stable_a:'바뀐 표시명',inactive:'보존된 비활성 지역',other:'기타'};
 const place=(id,region,latitude=33.4,longitude=126.5)=>({id,region,latitude,longitude});
+
+const thumbnail_url='/uploads/places/'+'f'.repeat(32)+'.webp?variant=marker';
+const project=place=>({x:place.x,y:place.y});
+test('photo groups cross cell and region boundaries without chaining or losing distant results',()=>{
+ const data=[{id:1,x:-1,y:70,region:'a'},{id:2,x:1,y:69,region:'b'},
+   {id:3,x:70,y:69,region:'b'},{id:4,x:10000,y:-5000,region:'c'}];
+ const ids=groups=>groups.map(g=>g.places.map(p=>p.id));
+ const before=JSON.stringify(data);
+ const groups=groupPhotos(data,project,photoPriority,70);
+ assert.deepEqual(ids(groups),[[1,2],[3],[4]]);
+ assert.deepEqual(ids(groupPhotos(data,p=>({x:p.x+178,y:p.y-239}),photoPriority,70)),ids(groups));
+ assert.deepEqual(ids(groupPhotos(data.filter(p=>p.region==='b'),project,photoPriority,70)),[[2,3]]);
+ assert.equal(JSON.stringify(data),before);
+});
+test('representative uses a real thumbnail, then PICK, verification and stable input order',()=>{
+ const records=[{id:7,source_type:'user'},{id:3,verification_status:'jejuno_verified'},
+   {id:2,is_pick:true},{id:1,is_pick:true}].map(p=>({...p,x:10,y:15,thumbnail_url}));
+ const leader=items=>groupPhotos(items,project,photoPriority,70)[0].representative.id;
+ assert.equal(leader(records),2);
+ assert.equal(leader(records.slice(0,2)),3);
+ assert.equal(leader([records[0],{...records[2],thumbnail_url:''}]),7);
+ assert.equal(leader(records.map(p=>({...p,thumbnail_url:''}))),2);
+});
+test('cluster shows exactly N-1, safe accessible text and only a real PICK photo gets a star',()=>{
+ const doc={createElement:()=>({children:[],attributes:{},append(...nodes){this.children.push(...nodes);},
+   setAttribute(k,v){this.attributes[k]=v;},addEventListener(k,v){this[k]=v;}})};
+ for(const count of [2,5,8,12]){
+  const representative={id:1,name:'<제주>',is_pick:true,thumbnail_url};
+  const group={places:Array(count).fill(representative),representative};
+  let clicks=0;
+  const pin=makePhotoCluster(group,()=>clicks++,doc).children[1];
+  assert.equal(pin.children[1].textContent,'+'+(count-1));
+  assert.equal(pin.attributes['data-count'],String(count));
+  assert.ok(pin.attributes['aria-label'].includes('총 '+count+'곳'));
+  assert.equal(pin.children[2].textContent,'★');pin.click();assert.equal(clicks,1);
+  const fallback=makePhotoCluster({...group,representative:{...representative,thumbnail_url:'',category_slug:'cafe'}},()=>{},doc).children[1];
+  assert.equal(fallback.children.length,2);assert.equal(fallback.children[0].src,'/static/images/icons/icon-cafe.webp');
+ }
+});
+test('overlapping names prefer PICK then active labels, leaving distant names visible',()=>{
+ function pin(priority,x){
+  return {priority,node:{isConnected:true,querySelector:selector=>({getBoundingClientRect:()=>({
+   left:x,right:x+85,top:selector==='.map-pin-label'?0:40,bottom:selector==='.map-pin-label'?25:94
+  })}),setAttribute(k,v){this[k]=v;}}};
+ }
+ const normal=pin(1,0),pick=pin(3,60),far=pin(1,300);
+ const visible=()=>[normal,pick,far].map(p=>p.node['data-show-label']);
+ layoutNames([normal,pick,far]);assert.deepEqual(visible(),['false','true','true']);
+ normal.priority=6;layoutNames([normal,pick,far]);assert.deepEqual(visible(),['true','false','true']);
+});
 test('taxonomy values group once, display labels include inactive, coordinates and counts use only supplied results',()=>{
  const data=[place(1,'stable_a'),place(2,'stable_a',33.6,126.7),place(3,'inactive'),place(4,null),place(5,'unknown'),place(6,'other'),place(7,'stable_a',null)];
  const before=JSON.stringify(data),groups=groupRegions(data,labels);

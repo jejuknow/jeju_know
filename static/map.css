@@ -35,9 +35,16 @@
 .map-pin[data-hovered=true] .map-pin-photo{transform:scale(1.08);box-shadow:0 4px 12px #17203366}
 .map-pin[aria-pressed=true] .map-pin-photo{transform:scale(1.15);box-shadow:0 0 0 2px #fff,0 4px 12px #17203366}
 .map-pin[aria-pressed=true] .map-pin-label{bottom:calc(100% + 13px);border-color:var(--status-color)}
+.map-photo-cluster{position:relative;display:block;width:58px;height:58px;padding:0;border:3px solid #fff;border-radius:16px;background:var(--soft);box-shadow:0 2px 9px #17203355;cursor:pointer;font:inherit}
+.map-photo-cluster .map-pin-image,.map-photo-count{border-radius:13px}
+.map-photo-count{position:absolute;inset:0;display:grid;place-items:center;background:#0a173857;color:#fff;font-size:18px;font-weight:800;line-height:1;text-shadow:0 1px 4px #081632;pointer-events:none}
+.map-photo-cluster .map-pin-image.is-fallback~.map-pin-badge{display:none}
+.map-photo-cluster:hover,.map-photo-cluster:focus-visible{outline:3px solid var(--brand);outline-offset:2px}
+@media(max-width:767px),(max-width:940px) and (max-height:500px){.map-photo-cluster{width:52px;height:52px}.map-photo-count{font-size:16px}}
 .map-legend-photo{display:grid;place-items:center;width:30px;height:30px;border:3px solid var(--status-color);border-radius:9px;background:var(--status-soft);color:var(--status-text);font-size:17px;font-weight:800}
 .map-legend li small{display:block;margin-top:2px}
-.map-region-anchor{position:relative;width:0;height:0;--cluster-x:0px;--cluster-y:0px}
+.map-region-anchor,.map-photo-anchor{position:relative;width:0;height:0;--cluster-x:0px;--cluster-y:0px}
+.map-photo-anchor .map-photo-cluster{position:absolute;left:0;top:0;transform:translate(calc(-50% + var(--cluster-x)),calc(-50% + var(--cluster-y)))}
 .map-region-line{position:absolute;left:0;top:0;height:2px;background:var(--brand);opacity:.6;transform-origin:0 50%;pointer-events:none}
 .map-region-pin{position:absolute;left:0;top:0;transform:translate(calc(-50% + var(--cluster-x)),calc(-50% + var(--cluster-y)));display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:64px;min-height:44px;max-width:140px;padding:7px 10px;border:2px solid #fff;border-radius:15px;background:var(--brand);color:#fff;box-shadow:0 2px 8px #17203340;font:inherit;line-height:1.25;cursor:pointer;white-space:nowrap;transition:box-shadow .15s ease}
 .map-region-name{max-width:100%;overflow:hidden;text-overflow:ellipsis;font-size:12px;font-weight:800}.map-region-count{font-size:12px;font-weight:600}

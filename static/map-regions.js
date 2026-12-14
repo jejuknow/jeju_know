@@ -1,9 +1,51 @@
 (function(root){
   'use strict';
   const {hasCoordinates}=typeof module!=='undefined'&&module.exports?require('./nearby.js'):root.JejuNearby;
-  // Measured production views: island level 10 (9 on wide screens),
-  // Gujwa/Jocheon level 8. Keep the existing neighbourhood labels at level 4.
+  // Kakao: island 9–11, Gujwa 8, neighbourhood 4 (~2.1 km at 1440px).
   const CLUSTER_LEVEL=9, PHOTO_LEVEL=8, LABEL_LEVEL=4;
+  // Each leader is an actual place. Test adjacent cells too, so a grid edge
+  // cannot split two neighbours. A member never extends a group's reach.
+  function groupPhotos(places,project,priority,spacing){
+    const cells=new Map(),groups=[];
+    const sorted=places.map((place,index)=>({place,index,rank:priority(place)}))
+      .sort((a,b)=>b.rank-a.rank||a.index-b.index||a.place.id-b.place.id);
+    for(const {place} of sorted){
+      const {x,y}=project(place),col=Math.floor(x/spacing),row=Math.floor(y/spacing);
+      let nearest=null,distance=Infinity;
+      for(let i=col-1;i<=col+1;i++)for(let j=row-1;j<=row+1;j++){
+        const group=cells.get(i+':'+j);
+        if(!group)continue;
+        const dx=group.x-x,dy=group.y-y,d=dx*dx+dy*dy;
+        if(Math.abs(dx)<spacing&&Math.abs(dy)<spacing&&d<distance){
+          nearest=group;distance=d;
+        }
+      }
+      if(nearest)nearest.places.push(place);
+      else{
+        const group={x,y,representative:place,places:[place]};
+        cells.set(col+':'+row,group);groups.push(group);
+      }
+    }
+    return groups;
+  }
+
+  function layoutNames(pins){
+    // Measure before writing. Keep active labels and reserve photo rectangles
+    // even for pins whose own labels lose a collision.
+    const entries=pins.filter(pin=>pin.node.isConnected).map(pin=>({
+      pin,photo:pin.node.querySelector('.map-pin-photo').getBoundingClientRect(),
+      label:pin.node.querySelector('.map-pin-label').getBoundingClientRect()
+    })).sort((a,b)=>b.pin.priority-a.pin.priority);
+    const overlaps=(a,b)=>a.left<b.right+3&&b.left<a.right+3&&a.top<b.bottom+3&&b.top<a.bottom+3;
+    const labels=[];
+    for(const entry of entries){
+      const {pin,label}=entry;
+      const show=pin.priority>=5||(!labels.some(rect=>overlaps(rect,label))&&
+        !entries.some(other=>other!==entry&&overlaps(other.photo,label)));
+      if(show)labels.push(label);
+      pin.node.setAttribute('data-show-label',String(show));
+    }
+  }
   function groupRegions(places,labels={}){
     const groups=new Map();
     const other=Object.keys(labels).find(key=>labels[key]==='기타')??null;
@@ -47,26 +89,33 @@
     }
     return placed.filter(item=>!item.obstacle);
   }
-  function layoutClusters(nodes,canvas){
+  function layoutClusters(nodes,canvas,photos=false){
     const box=canvas.getBoundingClientRect(),items=[];
     for(const node of nodes){
       if(!node.isConnected)continue;
       const rect=node.getBoundingClientRect(),button=node.querySelector('button');
       const x=rect.x-box.x,y=rect.y-box.y;
-      if(x<0||y<0||x>box.width||y>box.height)continue;
-      items.push({node,x,y,width:button.offsetWidth,height:button.offsetHeight});
+      if(x<0||y<0||x>box.width||y>box.height){
+        if(photos)node.style.visibility='hidden';
+        continue;
+      }
+      if(photos)node.style.visibility='';
+      const height=button.offsetHeight;
+      // Align the bottom of each photo with its location unless a control or
+      // an individual pin covers it. A leader line marks any displacement.
+      items.push({node,x,y:photos?y-height/2:y,anchorY:y,width:button.offsetWidth,height});
     }
-    const controls=canvas.parentElement.querySelectorAll('.map-canvas-actions button,.map-canvas-actions a,.map-canvas-actions summary,.map-geo button,.map-geo summary');
+    const controls=canvas.parentElement.querySelectorAll('.map-canvas-actions button,.map-canvas-actions a,.map-canvas-actions summary,.map-geo button,.map-geo summary,.nearby-dot,.map-pin-photo');
     const obstacles=Array.from(controls,node=>{
       const r=node.getBoundingClientRect();return {x:r.x-box.x+r.width/2,y:r.y-box.y+r.height/2,width:r.width,height:r.height};
     }).filter(r=>r.width&&r.height&&r.x>=0&&r.x<=box.width&&r.y>=0&&r.y<=box.height);
     for(const item of packRegions(items,box,obstacles)){
-      const origin=items.find(p=>p.node===item.node),dx=item.x-origin.x,dy=item.y-origin.y;
+      const origin=items.find(p=>p.node===item.node),dx=item.x-origin.x,dy=item.y-origin.anchorY;
       item.node.style.setProperty('--cluster-x',`${dx}px`);item.node.style.setProperty('--cluster-y',`${dy}px`);
       const line=item.node.querySelector('.map-region-line');
-      line.style.width=`${Math.hypot(dx,dy)}px`;line.style.transform=`rotate(${Math.atan2(dy,dx)}rad)`;
+      line.style.width=`${photos&&dx===0&&dy===-item.height/2?0:Math.hypot(dx,dy)}px`;line.style.transform=`rotate(${Math.atan2(dy,dx)}rad)`;
     }
   }
-  const api={groupRegions,makeRegionPin,packRegions,layoutClusters,CLUSTER_LEVEL,PHOTO_LEVEL,LABEL_LEVEL};
+  const api={groupRegions,makeRegionPin,packRegions,layoutClusters,groupPhotos,layoutNames,CLUSTER_LEVEL,PHOTO_LEVEL,LABEL_LEVEL};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.MapRegions=api;
 })(typeof window==='undefined'?globalThis:window);
