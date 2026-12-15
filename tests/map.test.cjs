@@ -167,15 +167,20 @@ test('coincident overlays keep selected > mouse or keyboard > PICK > verified > 
  }
  assert.equal(Object.keys(calls.events).length,2);
 });
-test('a non-representative PICK changes the cluster layer even when the photo and member IDs stay the same',()=>{
+test('the Kakao overlay moves to the leader even when only a lower tier has a photo',()=>{
  const {view,calls}=fixture(8);
- const lead={...cafe,thumbnail_url:'/uploads/places/'+'b'.repeat(32)+'.webp?variant=marker'};
+ const regular={...cafe,thumbnail_url:'/uploads/places/'+'b'.repeat(32)+'.webp?variant=marker'};
+ const other={id:2,latitude:33.402,longitude:126.303};
  for(const [status,z] of [[{},1],[{is_pick:true},3],[{verification_status:'jejuno_verified'},2],[{},1]]){
-   view.render([lead,{...cafe,id:2,...status}]);
+   view.render([regular,{...other,...status}]);
+   const leader=z===1?regular:other;
+   calls.events.idle();
    const active=calls.overlays.filter(o=>o.map);
    assert.equal(active.length,1);assert.equal(active[0].zIndex,z);
    assert.equal(active[0].content.photoGroup.hasPick,z===3);
-   assert.equal(active[0].content.photoGroup.representative.id,lead.id);
+   assert.equal(active[0].content.photoGroup.representative.id,leader.id);
+   assert.deepEqual([active[0].position.lat,active[0].position.lng],[leader.latitude,leader.longitude]);
+   assert.equal(active[0].content.photoGroup.image,leader.thumbnail_url||'');
  }
 });
 

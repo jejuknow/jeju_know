@@ -62,15 +62,16 @@
     return image;
   }
   function makePhotoCluster(group,select,doc,image=markerImage(group.representative,doc)){
-    const place=group.representative,count=group.places.length;
+    const place=group.representative,count=group.places.length,status=placeStatus(place);
+    const showBadge=status.key==='pick'||status.key==='verified';
     const button=doc.createElement('button');button.type='button';button.className='map-photo-cluster';
     button.setAttribute('data-count',String(count));button.setAttribute('data-place-id',String(place.id));
-    button.setAttribute('aria-label',`${place.name} 외 ${count-1}곳, 총 ${count}곳${group.hasPick?', JEJU_KNOW PICK 포함':''} 확대해서 보기`);
+    button.setAttribute('aria-label',`${place.name}${showBadge?' ('+status.label+')':''} 외 ${count-1}곳, 총 ${count}곳 확대해서 보기`);
     const number=doc.createElement('span');number.className='map-photo-count';number.textContent='+'+(count-1);
     button.append(image,number);button.loadPhoto=image.loadPhoto;
-    if(group.hasPick){
-      const star=doc.createElement('span');star.className='map-pin-badge map-status--pick';
-      star.textContent='★';star.setAttribute('aria-hidden','true');button.append(star);
+    if(showBadge){
+      const badge=doc.createElement('span');badge.className=`map-pin-badge map-status--${status.style}`;
+      badge.textContent=status.symbol;badge.setAttribute('aria-hidden','true');button.append(badge);
     }
     button.addEventListener('click',select);
     const anchor=doc.createElement('div'),line=doc.createElement('span');
@@ -446,7 +447,7 @@
     const name=categoryName();
     const places = locationState.active ? nearby.within(state.places, locationState.point, locationState.radius) : state.places;
     const legend=document.getElementById('mapLegendItems');
-    legend.replaceChildren(element('li','map-legend-note','지역을 눌러 확대해 보세요. +3은 사진 속 장소 외 3곳, ★는 묶음에 PICK이 포함됐다는 뜻이에요. 겹치면 PICK과 확인 장소가 먼저 보여요.'));
+    legend.replaceChildren(element('li','map-legend-note','지역을 눌러 확대해 보세요. +3은 대표 장소 외 3곳을 뜻해요. ★와 ✓는 대표 장소의 상태예요. 겹치면 PICK과 확인 장소가 먼저 보여요.'));
     for(const status of legendStatuses(places)){
       const item=element('li'),icon=element('span',`map-legend-symbol map-status--${status.style}`);
       icon.setAttribute('aria-hidden','true');icon.append(element('span','map-legend-photo',status.key==='user_submitted'?'':status.symbol));

@@ -19,59 +19,68 @@ test('photo groups cross cell and region boundaries without chaining or losing d
  assert.deepEqual(ids(groupPhotos(data.filter(p=>p.region==='b'),project,photoPriority,70)),[[2,3]]);
  assert.equal(JSON.stringify(data),before);
 });
-test('representative uses a real thumbnail, then PICK, verification and stable input order',()=>{
- const records=[{id:7,source_type:'user'},{id:3,verification_status:'jejuno_verified'},
-   {id:2,is_pick:true},{id:1,is_pick:true}].map(p=>({...p,x:10,y:15,thumbnail_url}));
- const leader=items=>groupPhotos(items,project,photoPriority,70)[0].representative.id;
- assert.equal(leader(records),2);
- assert.equal(leader(records.slice(0,2)),3);
- assert.equal(leader([records[0],{...records[2],thumbnail_url:''}]),7);
- assert.equal(leader(records.map(p=>({...p,thumbnail_url:''}))),2);
-});
-test('photo and highest status are independent for every filtered group',()=>{
- const user={source_type:'user',x:8,y:8,thumbnail_url};
- const users=Array.from({length:5},(_,i)=>({...user,id:i+1}));
- const verified={...user,id:6,verification_status:'jejuno_verified'};
- const pick={...user,id:8,is_pick:1};
- const all=[...users,verified,{...verified,id:7},pick];
- const cases=[
-   [users,1,5,false,false,1],
-   [[...users.slice(0,4),verified],6,5,false,true,2],
-   [all,8,8,true,true,3],
-   [[...users,verified,{...pick,thumbnail_url:''}],6,7,true,true,3],
-   [[...users,{...pick,thumbnail_url:'https://example.org/test.jpg'}],1,6,true,false,3],
-   [[...users,{...verified,thumbnail_url:''}],1,6,false,true,2]
- ];
- const before=JSON.stringify(cases);
- for(const [rows,id,count,hasPick,hasVerified,layer] of cases){
+const user={id:10,source_type:'user',category_slug:'food',x:3,y:6,thumbnail_url};
+const verified={...user,id:9,verification_status:'jejuno_verified',x:21,y:26,
+ thumbnail_url:thumbnail_url.replace('ff','aa')};
+const pick={...verified,id:8,is_pick:true,x:36,y:41,category_slug:'cafe',
+ thumbnail_url:thumbnail_url.replace('ff','bb')};
+const noPhoto=place=>({...place,thumbnail_url:''});
+for(const [scenario,rows,leader] of [
+ ['verified over user with photos',[user,verified],verified],
+ ['verified without photo over user with photo',[user,noPhoto(verified)],noPhoto(verified)],
+ ['PICK over verified and user with photos',[user,verified,pick],pick],
+ ['PICK without photo over verified with photo',[verified,noPhoto(pick)],noPhoto(pick)],
+ ['photo first within verified',[{...noPhoto(verified),id:1,x:0},verified],verified],
+ ['filtered order before lower ID within verified',[verified,{...verified,id:1,x:55}],verified],
+ ['photo first within regular places',[{...noPhoto(user),id:1,x:56},user],user],
+ ['photo then filtered order with PICK filter',[{...noPhoto(pick),id:1},pick,{...pick,id:2}],pick],
+ ['untrusted thumbnail still leaves PICK in charge',[user,{...pick,thumbnail_url:'https://example.org/test.jpg'}],noPhoto(pick)]
+]){
+ test('cluster leader: '+scenario,()=>{
+   const before=JSON.stringify(rows);
    for(const shift of [0,-123,912]){
-     const groups=groupPhotos(rows,p=>({x:p.x+shift,y:p.y}),photoPriority,70);
+     const groups=groupPhotos(rows,p=>({x:p.x+shift,y:p.y-shift}),photoPriority,70);
      assert.equal(groups.length,1);
      const g=groups[0];
-     assert.equal(g.representative.id,id);assert.equal(g.image,thumbnail_url);
-     assert.deepEqual([g.places.length,g.hasPick,g.hasVerified,g.layer],[count,hasPick,hasVerified,layer]);
+     assert.equal(g.representative.id,leader.id);
+     assert.deepEqual([g.x,g.y,g.image],[leader.x+shift,leader.y-shift,leader.thumbnail_url]);
+     assert.equal(g.places.length,rows.length);
+     assert.equal(g.hasPick,rows.some(p=>!!p.is_pick));
+     assert.equal(g.hasVerified,rows.some(p=>p.verification_status==='jejuno_verified'));
+     assert.equal(g.layer,photoPriority(leader).layer);
    }
- }
- assert.equal(JSON.stringify(cases),before);
-});
-test('cluster shows exactly N-1, safe accessible text and a single star for any included PICK',()=>{
+   assert.equal(JSON.stringify(rows),before);
+ });
+}
+test('only the leader supplies the cluster image, fallback icon and single status badge',()=>{
  const doc={createElement:()=>({children:[],attributes:{},append(...nodes){this.children.push(...nodes);},
    setAttribute(k,v){this.attributes[k]=v;},addEventListener(k,v){this[k]=v;}})};
- for(const count of [2,5,8,12]){
-  const representative={id:1,name:'<제주>',is_pick:true,thumbnail_url};
-  const group={places:Array(count).fill(representative),representative,hasPick:true};
-  let clicks=0;
-  const pin=makePhotoCluster(group,()=>clicks++,doc).children[1];
-  assert.equal(pin.children[1].textContent,'+'+(count-1));
-  assert.equal(pin.attributes['data-count'],String(count));
-  assert.ok(pin.attributes['aria-label'].includes('총 '+count+'곳'));
-  assert.equal(pin.children[2].textContent,'★');pin.click();assert.equal(clicks,1);
-  const other={...representative,id:2,is_pick:false,verification_status:'jejuno_verified',category_slug:'cafe',thumbnail_url:''};
-  const fallback=makePhotoCluster({...group,representative:other},()=>{},doc).children[1];
-  assert.equal(fallback.children.length,3);assert.equal(fallback.children[0].src,'/static/images/icons/icon-cafe.webp');
-  assert.equal(fallback.children[2].textContent,'★');assert.match(fallback.attributes['aria-label'],/PICK 포함/);
-  const plain=makePhotoCluster({...group,representative:other,hasPick:false},()=>{},doc).children[1];
-  assert.equal(plain.children.length,2);assert.doesNotMatch(plain.attributes['aria-label'],/PICK/);
+ for(const [leader,symbol,style,label,src] of [
+   [pick,'★','pick','JEJU_KNOW PICK',pick.thumbnail_url],
+   [noPhoto(pick),'★','pick','JEJU_KNOW PICK','/static/images/icons/icon-cafe.webp'],
+   [verified,'✓','verified','JEJU_KNOW 확인',verified.thumbnail_url],
+   [noPhoto(verified),'✓','verified','JEJU_KNOW 확인','/static/images/icons/icon-restaurant.webp'],
+   [user,'','','',user.thumbnail_url]
+ ]){
+   for(const count of [2,5,8,12]){
+     const rows=[{...leader,name:'<제주>'},...Array.from({length:count-1},(_,i)=>({...user,id:100+i}))];
+     const [group]=groupPhotos(rows,project,photoPriority,70);
+     let clicks=0;
+     const button=makePhotoCluster(group,()=>clicks++,doc).children[1];
+     button.loadPhoto();
+     assert.equal(button.attributes['data-place-id'],String(leader.id));
+     assert.equal(button.children[0].src,src);
+     assert.equal(button.children[1].textContent,'+'+(count-1));
+     assert.equal(button.attributes['data-count'],String(count));
+     assert.ok(button.attributes['aria-label'].includes('총 '+count+'곳'));
+     const badges=button.children.slice(2);
+     assert.deepEqual(badges.map(b=>b.textContent),symbol?[symbol]:[]);
+     if(symbol){
+       assert.equal(badges[0].className,'map-pin-badge map-status--'+style);
+       assert.ok(button.attributes['aria-label'].includes(label));
+     }else assert.doesNotMatch(button.attributes['aria-label'],/PICK|확인/);
+     button.click();assert.equal(clicks,1);
+   }
  }
 });
 test('overlapping names prefer PICK then active labels, leaving distant names visible',()=>{

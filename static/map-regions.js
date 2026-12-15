@@ -7,10 +7,11 @@
   // cannot split two neighbours. A member never extends a group's reach.
   function groupPhotos(places,project,photoPriority,spacing){
     const cells=new Map(),groups=[];
-    // First member wins the photo. Prefer usable thumbnails, then editorial
-    // priority, then the service's order in the complete filtered response.
+    // The first member anchors the group and supplies its own photo or icon.
+    // A thumbnail only breaks ties within the same editorial tier.
     const sorted=places.map((place,index)=>({place,index,...photoPriority(place)}))
-      .sort((a,b)=>Number(!!b.image)-Number(!!a.image)||b.layer-a.layer||a.index-b.index);
+      .sort((a,b)=>b.layer-a.layer||Number(!!b.image)-Number(!!a.image)||
+        a.index-b.index||Number(a.place.id)-Number(b.place.id));
     for(const {place,image,layer,hasPick,hasVerified} of sorted){
       const {x,y}=project(place),col=Math.floor(x/spacing),row=Math.floor(y/spacing);
       let nearest=null,distance=Infinity;
@@ -24,10 +25,8 @@
       }
       if(nearest){
         nearest.places.push(place);
-        // The displayed photo and the highest status in a group may differ.
         nearest.hasPick ||= hasPick;
         nearest.hasVerified ||= hasVerified;
-        nearest.layer=Math.max(nearest.layer,layer);
       }else{
         const group={x,y,representative:place,image,places:[place],layer,hasPick,hasVerified};
         cells.set(col+':'+row,group);groups.push(group);
