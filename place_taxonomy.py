@@ -73,14 +73,12 @@ def public_search(conn, category="", q="", region="", companion="", detail="", c
     if focus:
         return []
     clauses, params = ["p.published=1", "COALESCE(p.is_example,0)=0", "p.deleted_at IS NULL", "p.merged_into_id IS NULL"], []
-    if pick not in ("", "current") or new not in ("", "current"):
+    if pick not in ("", "1", "current") or new not in ("", "current"):
         return []
-    now = today()
     if pick:
-        clauses.append("EXISTS(SELECT 1 FROM place_pick_periods k WHERE k.place_id=p.id AND k.year=? AND k.month=? AND k.is_active=1)")
-        params.extend([now.year,now.month])
+        clauses.append("p.is_pick=1")
     if new:
-        clause, values = new_clause(now)
+        clause, values = new_clause(today())
         clauses.append(clause)
         params.extend(values)
     if category:

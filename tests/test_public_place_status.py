@@ -22,19 +22,20 @@ class PublicPlaceStatusTest(unittest.TestCase):
 
     def test_public_api_cards_details_and_private_workflow_remain_separate(self):
         member = self.place()
-        generic = self.place(name='CSV 일반 장소')
-        verified = self.place(name='확인한 장소')
-        pick = self.place(name='추천 장소')
-        hidden = self.place(name='비공개 장소')
+        generic = self.place(name='CSV 일반 장소',address='제주시 점검로 91')
+        verified = self.place(name='확인한 장소',address='제주시 점검로 191')
+        pick = self.place(name='추천 장소',address='제주시 점검로 291')
+        hidden = self.place(name='비공개 장소',address='제주시 점검로 391')
+        self.execute("UPDATE places SET published=1")
         self.execute("UPDATE places SET source_type='jejuno',submitted_by_user_id=NULL,admin_import_note='CSV receipt' WHERE id=?", (generic['id'],))
         self.execute("UPDATE places SET verification_status='jejuno_verified' WHERE id=?", (verified['id'],))
-        self.execute("INSERT INTO place_pick_periods(place_id,year,month,is_active) VALUES (?,?,?,1)", (pick['id'],self.now.year,self.now.month))
+        self.execute("UPDATE places SET is_pick=1 WHERE id=?", (pick['id'],))
         self.execute('UPDATE places SET published=0 WHERE id=?', (hidden['id'],))
         collection = self.execute("INSERT INTO best_collections(slug,title,published) VALUES ('status-qa','상태 점검',1)")
         for p in (member,generic,verified,pick):
             self.execute('INSERT INTO best_collection_places(collection_id,place_id) VALUES (?,?)', (collection,p['id']))
         before = self.rows('SELECT * FROM places ORDER BY id')
-        api = {p['id']:p for p in self.visitor.get('/api/places').json()}
+        api = {p['id']:p for p in self.visitor.get('/api/places?view=map').json()}
         self.assertEqual(set(api), {p['id'] for p in (member,generic,verified,pick)})
         for p,label in ((member,'사용자 등록'),(generic,''),(verified,'JEJU_KNOW 확인'),(pick,'')):
             self.assertEqual(api[p['id']]['status_label'], label)

@@ -161,7 +161,7 @@ class CsvImportTest(unittest.TestCase):
     def test_public_integration_new_pick_photos(self):
         for kind in HEADERS:
             path,_=self.preview([self.row(kind,장소명='공개 '+kind,주소='주소 '+kind,공개여부='공개',NEW_노출='자동',오픈연도=str(self.now.year),오픈월=str(self.now.month),
-                JEJU_KNOW_PICK='예',PICK_연도=str(self.now.year),PICK_월=str(self.now.month),대표사진='https://example.com/one.jpg',추가사진1='https://example.com/two.jpg')],kind)
+                JEJU_KNOW_PICK='예',대표사진='https://example.com/one.jpg',추가사진1='https://example.com/two.jpg')],kind)
             self.commit(path,action_2='create')
         saved=self.rows('SELECT * FROM places')
         for p in saved:
@@ -172,12 +172,29 @@ class CsvImportTest(unittest.TestCase):
             self.assertEqual(detail.status_code,200,detail.text[:120])
             self.assertIn('https://example.com/two.jpg',detail.text)
             self.assertIn(p['name'],self.visitor.get('/api/places?category='+('cafe' if p['category']=='카페' else 'food')).text)
-        self.assertEqual(len(self.rows('SELECT * FROM place_pick_periods WHERE is_active=1')),2)
+        self.assertEqual([p['is_pick'] for p in saved], [1, 1])
+        self.assertEqual(self.rows('SELECT * FROM place_pick_periods'), [])
+
+    def test_legacy_pick_dates_require_review_and_do_not_schedule(self):
+        row = self.row(JEJU_KNOW_PICK='예', PICK_연도='2024', PICK_월='5')
+        response = self.upload([], raw=export_csv([*HEADERS['cafe'], 'PICK_연도', 'PICK_월'], [row]))
+        path = response.headers['location']
+        item = self.admin.get(path).context['stage']['rows'][0]
+        self.assertEqual(item['default_action'], 'skip')
+        self.assertTrue(any('기간 없이' in w for w in item['warnings']))
+        self.commit(path, action_2='create')
+        place = self.rows('SELECT * FROM places')[0]
+        self.assertEqual(place['is_pick'], 1)
+        for flag, expected in [('', 1), ('아니오', 0)]:
+            path, _ = self.preview([self.row(place_id=str(place['id']), JEJU_KNOW_PICK=flag)])
+            self.commit(path, action_2='update', target_2=str(place['id']))
+            self.assertEqual(self.rows('SELECT is_pick FROM places'), [{'is_pick': expected}])
+        self.assertFalse(self.rows('SELECT * FROM place_pick_periods'))
 
     def test_invalid_values_no_guesses(self):
         cases=[dict(카페_특징='커피맛집'),dict(커피맛_특징='산미 최고'),dict(잘맞는동행='아무나'),dict(지역='서울'),dict(위도='NaN'),
                dict(영업_종료='',영업_시작='10:00'),dict(주차='있음'),dict(홈페이지_인스타그램='javascript:alert(1)'),dict(대표사진='/etc/passwd'),
-               dict(place_id='99999'),dict(JEJU_KNOW_PICK='예'),dict(대표메뉴_가격='비쌈')]
+               dict(place_id='99999'),dict(JEJU_KNOW_PICK='미정'),dict(대표메뉴_가격='비쌈')]
         path,page=self.preview([self.row(**values) for values in cases])
         text=page.text
         self.assertEqual(text.count('class="csv-state">오류'),len(cases))
@@ -197,6 +214,10 @@ class CsvImportTest(unittest.TestCase):
         self.assertEqual(response.status_code,200)
         with zipfile.ZipFile(io.BytesIO(response.content)) as archive:
             self.assertIsNone(archive.testzip())
+            for index, headers in enumerate(HEADERS.values(), 1):
+                sheet = ET.fromstring(archive.read(f'xl/worksheets/sheet{index}.xml'))
+                self.assertEqual([''.join(c.itertext()) for c in sheet.find('.//{*}row')], headers)
+            self.assertNotIn('PICK_연도', archive.read('xl/worksheets/sheet3.xml').decode())
             self.assertIn('새 카페 특징',archive.read('xl/worksheets/sheet4.xml').decode())
             book=ET.fromstring(archive.read('xl/workbook.xml'))
             ns={'x':'http://schemas.openxmlformats.org/spreadsheetml/2006/main'}

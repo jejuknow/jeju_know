@@ -13,7 +13,7 @@ const taxonomy={categories:[{id:1,slug:'food'},{id:2,slug:'cafe'},{id:3,slug:'at
 test('quick choices preserve DB ordering and names; empty categories add no fake taxonomy',()=>{
   const state=filters.defaultState();
   assert.deepEqual(model(state,taxonomy).options,[]);
-  state.pick='current';assert.deepEqual(model(state,taxonomy).options,[]);
+  state.pick='1';assert.deepEqual(model(state,taxonomy).options,[]);
   filters.select(state,'category','attraction');assert.deepEqual(model(state,taxonomy).options,[]);
   filters.select(state,'category','food');
   assert.deepEqual(model(state,taxonomy).options.map(x=>x.label),['전체 음식','관리자가 정한 첫 분류','다음 분류']);

@@ -4,7 +4,7 @@
   const {hasCoordinates} = nearby;
   const regions = typeof module !== 'undefined' && module.exports ? require('./map-regions.js') : root.MapRegions;
   // Map presentation is separate from the member's review workflow. The API's
-  // is_pick already represents the current month; never infer who registered a
+  // is_pick flag is independent of verification; never infer who registered a
   // place from lack of verification, a submitter name, or a legacy default.
   const markerStates={
     pick:{key:'pick',style:'pick',symbol:'★',label:'JEJU_KNOW PICK'},
@@ -460,7 +460,7 @@
     const mapped=places.filter(hasCoordinates).length;
     coordinateCount.textContent=locationState.active ? '현재 위치 기준 직선거리' : `지도 위치 등록 ${mapped}곳`+(mapped<state.places.length?` · 위치 미등록 ${state.places.length-mapped}곳`:'');
     categoryNav.querySelectorAll('button').forEach(button=>{
-      const active=button.dataset.pick?state.pick==='current':button.dataset.category===state.category;
+      const active=button.dataset.pick?state.pick===button.dataset.pick:button.dataset.category===state.category;
       button.classList.toggle('is-selected',active);button.setAttribute('aria-pressed',String(active));
     });
     list.replaceChildren();selected.hidden=true;state.selected=null;
@@ -515,7 +515,7 @@
       mobile.finished(0,true);
     } finally { if(request===sequence)list.setAttribute('aria-busy','false'); }
   }
-  categoryNav.addEventListener('click',event=>{const button=event.target.closest('[data-category],[data-pick]');if(!button)return;if(button.dataset.pick)state.pick=state.pick?'':'current';else filters.select(state,'category',button.dataset.category||'');renderDetails();state.q=query.value.trim();search();});
+  categoryNav.addEventListener('click',event=>{const button=event.target.closest('[data-category],[data-pick]');if(!button)return;if(button.dataset.pick)state.pick=state.pick?'':button.dataset.pick;else filters.select(state,'category',button.dataset.category||'');renderDetails();state.q=query.value.trim();search();});
   function updateFilterSummary(){
     const selected=filters.selectedFilters(state,taxonomy);
     const extraCount=selected.filter(item=>!['category','cuisine','terms','q','pick'].includes(item.key)).length;

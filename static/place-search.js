@@ -22,6 +22,7 @@
   function fromParams(query){
     const state=defaultState();
     for(const key of ['category','cuisine','region','q','condition','pick','new'])state[key]=query.get(key)||'';
+    if(state.pick==='current')state.pick='1'; // Previously shared monthly links
     state.companions=(query.get('companion')||'').split(',').filter(Boolean);
     state.terms=(query.get('detail')||'').split(',').filter(Boolean);
     state.focus=(query.get('focus')||'').split(',').filter(Boolean);
@@ -54,7 +55,7 @@
     return parent?taxonomy.terms.filter(t=>t.parent_id===parent.id):[];
   }
   function labels(state,taxonomy){
-    return [state.pick==='current'?'이달의 JEJU_KNOW PICK':'',state.new==='current'?'신상':'',(taxonomy.region_labels?.[state.region]||regionLabel(state.region)),taxonomy.categories.find(c=>c.slug===state.category)?.name||state.category,...state.companions.map(v=>taxonomy.companion_labels?.[v]||v),
+    return [state.pick==='1'?'JEJU_KNOW PICK':'',state.new==='current'?'신상':'',(taxonomy.region_labels?.[state.region]||regionLabel(state.region)),taxonomy.categories.find(c=>c.slug===state.category)?.name||state.category,...state.companions.map(v=>taxonomy.companion_labels?.[v]||v),
       taxonomy.terms.find(t=>t.slug===state.cuisine)?.name||state.cuisine,...(state.focus||[]).map(value=>(taxonomy.cafe_focus||[]).find(t=>t.value===value)?.label||value),...state.terms.map(slug=>taxonomy.terms.find(t=>t.slug===slug)?.name||slug),state.q,state.condition==='rain'?'비 오는 날':state.condition].filter(Boolean);
   }
   function discoveryAttributes(place,taxonomy){

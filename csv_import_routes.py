@@ -123,7 +123,7 @@ def register_csv_routes(app, templates, connect_db, guard, csrf, flash):
             # No activity-log INSERT: downloading must not mutate the database.
             conn.execute('PRAGMA query_only = ON')
             conn.execute('BEGIN')
-            content = export_places(conn, kind, on_date=day)
+            content = export_places(conn, kind)
         return file_response(content, f'JEJU_KNOW_{KINDS[kind][0]}_{day.isoformat()}.csv')
 
     @app.post('/admin/imports/{kind}/preview')

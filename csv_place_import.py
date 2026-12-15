@@ -11,7 +11,6 @@ from pathlib import Path
 from admin_settings import catalog
 from auth_security import safe_external_url
 from community_places import coordinates, duplicates, opening
-from community_migrations import today
 from csv_import_migrations import backup
 from place_details import COFFEE_OPTIONS, USE_OPTIONS, validate_detail_value
 from restaurant_taxonomy import official_terms, form_selection, parse_selection
@@ -23,7 +22,7 @@ MAX_BYTES = 5 * 1024 * 1024
 MAX_ROWS = 500
 KINDS = {'cafe': ('카페', 'cafe'), 'restaurant': ('맛집', 'food')}
 BEFORE = 'place_id,장소명,지역,주소,위도,경도,영업시간_상태,영업_시작,영업_종료,휴무일,전화번호,대표메뉴,대표메뉴_가격,추천메뉴,탐나는전,오픈연도,오픈월,꿀팁,잘맞는동행'.split(',')
-AFTER = '주차,반려동물,아이동반,무장애,확인상태,공개여부,JEJU_KNOW_PICK,PICK_연도,PICK_월,NEW_노출,대표사진,추가사진1,추가사진2,추가사진3,홈페이지_인스타그램,지도링크,비고'.split(',')
+AFTER = '주차,반려동물,아이동반,무장애,확인상태,공개여부,JEJU_KNOW_PICK,NEW_노출,대표사진,추가사진1,추가사진2,추가사진3,홈페이지_인스타그램,지도링크,비고'.split(',')
 HEADERS = {kind: BEFORE + fields + AFTER for kind, fields in (
     ('cafe', ['카페_특징', '커피맛_특징']), ('restaurant', ['맛집_대분류', '맛집_세부유형', '음식맛_특징']))}
 TEXT = {'장소명': ('name', 150), '주소': ('address', 500), '꿀팁': ('note', 4000),
@@ -37,6 +36,7 @@ CHOICES = {'주차': ('parking_status', {x: x for x in USE_OPTIONS}),
            '무장애': ('accessible_status', {x: x for x in USE_OPTIONS}),
            '확인상태': ('verification_status', {'미확인': 'unverified', 'JEJU_KNOW 확인': 'jejuno_verified'}),
            '공개여부': ('published', {'공개': 1, '비공개': 0}),
+           'JEJU_KNOW_PICK': ('is_pick', {'아니오': 0, '예': 1}),
            'NEW_노출': ('new_override', {'자동': 'auto', '노출': 'show', '숨김': 'hide'})}
 PHOTO_FIELDS = ['대표사진', '추가사진1', '추가사진2', '추가사진3']
 # Operational exports omit identifiers/photos. The optional original-hours cell
@@ -95,7 +95,7 @@ def parse_csv(raw, filename, mime, kind):
             raise ValueError(f'{KINDS[other][0]} CSV 파일로 보입니다. {KINDS[other][0]} CSV 등록 메뉴에서 업로드해주세요.')
         allowed_headers = (set(HEADERS[kind]), set(HEADERS[kind]) - {'영업시간_상태'},
                            set(EXPORT_HEADERS[kind]), set(HEADERS[kind]) | {'영업시간_원문'})
-        if len(set(header)) != len(header) or set(header) not in allowed_headers:
+        if len(set(header)) != len(header) or (set(header) - {'PICK_연도', 'PICK_월'}) not in allowed_headers:
             missing = ', '.join(x for x in HEADERS[kind] if x not in header)
             extra = ', '.join(x for x in header if x not in HEADERS[kind])
             raise ValueError('템플릿 헤더를 확인해주세요. ' + ('누락: ' + missing if missing else '') + (' 추가/중복: ' + (extra or '중복 열') if extra or len(set(header)) != len(header) else ''))
@@ -244,19 +244,8 @@ def normalize_common_fields(conn, raw, kind, previous, root):
         warnings.append('주소가 변경되었지만 기존 좌표를 유지합니다. 위치를 확인해주세요.')
     if data.get('new_override') == 'auto' and not data.get('opened_month'):
         warnings.append('오픈월이 없어 NEW 자동 노출 대상이 아닙니다.')
-    pick = None
-    if raw['JEJU_KNOW_PICK'] or raw['PICK_연도'] or raw['PICK_월']:
-        if raw['JEJU_KNOW_PICK'] not in ('예', '아니오'):
-            raise ValueError('JEJU_KNOW_PICK은 예 / 아니오 중 선택해주세요.')
-        if raw['JEJU_KNOW_PICK'] == '예' and not (raw['PICK_연도'] and raw['PICK_월']):
-            raise ValueError('PICK을 선택하면 PICK_연도와 PICK_월을 입력해주세요.')
-        try:
-            year, month = int(raw['PICK_연도'] or today().year), int(raw['PICK_월'] or today().month)
-            if not 1900 <= year <= 9999 or not 1 <= month <= 12:
-                raise ValueError
-        except ValueError:
-            raise ValueError('PICK 연도·월을 확인해주세요.') from None
-        pick = (year, month, int(raw['JEJU_KNOW_PICK'] == '예'))
+    if raw.get('PICK_연도') or raw.get('PICK_월'):
+        warnings.append('이전 양식의 PICK 연도·월은 무시합니다. JEJU_KNOW_PICK 값은 기간 없이 적용됩니다.')
     photos = []
     for slot, title in enumerate(PHOTO_FIELDS):
         if not raw[title]:
@@ -269,13 +258,13 @@ def normalize_common_fields(conn, raw, kind, previous, root):
             raise ValueError(f'{title}: 기존 사진을 보호하기 위해 교체는 관리자 수동 수정에서 진행해주세요.')
         if not existing_url:
             photos.append({'slot': slot, 'url': raw[title], 'metadata': metadata})
-    return data, patch, warnings, pick, photos
+    return data, patch, warnings, photos
 
 
 def state_hash(conn):
     """Conservative optimistic lock: no overwrite after the preview becomes stale."""
     digest = hashlib.sha256()
-    for table in ('places', 'categories', 'place_category_links', 'images', 'place_image_references', 'place_pick_periods', 'site_settings', 'place_duplicate_ignores'):
+    for table in ('places', 'categories', 'place_category_links', 'images', 'place_image_references', 'site_settings', 'place_duplicate_ignores'):
         for row in conn.execute(f'SELECT * FROM {table} ORDER BY rowid'):
             digest.update(json.dumps(list(row), ensure_ascii=False).encode())
     return digest.hexdigest()
@@ -315,9 +304,9 @@ def prepare_row(conn, raw, kind, root, target=None, *, match_existing=False):
             # The preview still requires an explicit target and update decision.
             legacy = conn.execute("SELECT * FROM places WHERE name=? AND address='' AND category_id=? AND deleted_at IS NULL AND merged_into_id IS NULL LIMIT 2",(raw['장소명'],category[0] if category else None)).fetchall()
             if len(legacy)==1: previous=dict(legacy[0])
-    data, patch, warnings, pick, photos = normalize_common_fields(conn, raw, kind, previous, root)
+    data, patch, warnings, photos = normalize_common_fields(conn, raw, kind, previous, root)
     terms = (validate_cafe_row if kind == 'cafe' else validate_restaurant_row)(conn, raw, data['category_id'], previous)
-    return dict(data=data, patch=patch, warnings=warnings, pick=pick, photos=photos, terms=terms, previous=previous)
+    return dict(data=data, patch=patch, warnings=warnings, photos=photos, terms=terms, previous=previous)
 
 
 def preview_rows(conn, rows, kind, root):
@@ -407,9 +396,6 @@ def save_rows(database, connect_db, stage, choices, actor, log_place=None):
                 save_links(conn, place_id, p['terms'])
             if 'verification_status' in data:
                 conn.execute("UPDATE places SET verified_at=CASE WHEN verification_status='jejuno_verified' THEN COALESCE(verified_at,CURRENT_TIMESTAMP) ELSE NULL END,verified_by=CASE WHEN verification_status='jejuno_verified' THEN ? ELSE NULL END WHERE id=?", (actor,place_id))
-            if p['pick']:
-                conn.execute('''INSERT INTO place_pick_periods(place_id,year,month,is_active) VALUES (?,?,?,?)
-                    ON CONFLICT(place_id,year,month) DO UPDATE SET is_active=excluded.is_active''', (place_id,*p['pick']))
             for photo in p['photos']:
                 if meta := photo['metadata']:
                     conn.execute('INSERT INTO images(place_id,file_path,width,height,byte_size,sort_order) VALUES (?,?,?,?,?,?)',
@@ -427,7 +413,7 @@ def choice_lists(conn):
     from submission_fields import TIME_OPTIONS
     lists = {'지역': [r['label'] for r in catalog(conn, 'region')], '잘맞는동행': [r['label'] for r in catalog(conn, 'companion')],
              '커피맛_특징': list(COFFEE_OPTIONS), '탐나는전': ['미확인', '가능', '불가'],
-             'JEJU_KNOW_PICK': ['아니오', '예'], '영업시간_상태': ['시간 입력', '미확인'],
+             '영업시간_상태': ['시간 입력', '미확인'],
              '영업_시작': list(TIME_OPTIONS), '영업_종료': list(TIME_OPTIONS)}
     lists.update({title: list(options) for title, (_, options) in CHOICES.items()})
     cafe = conn.execute("SELECT id FROM categories WHERE slug='cafe' AND type='place'").fetchone()[0]

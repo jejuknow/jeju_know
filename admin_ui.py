@@ -88,7 +88,7 @@ def counters(conn):
                 unread_inquiries=scalar("SELECT count(*) FROM contact_inquiries WHERE status='unread'"),
                 suggestions=pending_count(conn),
                 new=scalar("SELECT count(*) FROM places p JOIN categories c ON c.id=p.category_id WHERE " + ACTIVE + " AND " + new_sql, new_args),
-                picks=scalar("SELECT count(*) FROM place_pick_periods k JOIN places p ON p.id=k.place_id WHERE " + ACTIVE + " AND k.year=? AND k.month=? AND k.is_active=1", (now.year, now.month)))
+                picks=scalar("SELECT count(*) FROM places p WHERE " + ACTIVE + " AND p.is_pick=1"))
 
 
 def admin_context(request, conn):
@@ -138,7 +138,9 @@ def admin_context(request, conn):
     else:
         section = "장소 관리"
         title, active = {"/admin/community": ("사용자 등록", "community"), "/admin/suggestions": ("정보 바로잡기", "suggestions"),
-                         "/admin/places/stale": ("오래된 정보", "stale"), "/admin/new": ("신상 장소", "new"), "/admin/picks": ("JEJU_KNOW PICK", "picks")}.get(path, ("전체 장소", "places"))
+                         "/admin/places/stale": ("오래된 정보", "stale"), "/admin/new": ("신상 장소", "new")}.get(path, ("전체 장소", "places"))
+        if path == "/admin/places" and request.query_params.get("pick") == "1":
+            title, active = "JEJU_KNOW PICK", "picks"
     detail = "장소 등록" if path == "/admin/places/new" else "장소 수정" if re.fullmatch(r"/admin/places/\d+/edit", path) else "중복 확인" if path.endswith("/merge") else ""
     if path.startswith("/admin/places/duplicates/compare/"):
         detail = "중복 비교"
@@ -224,7 +226,7 @@ class AdminUI:
             expression = {"name": "p.name", "address": "p.address", "id": "CAST(p.id AS TEXT)"}.get(field, "p.name || ' ' || p.address || ' ' || p.region")
             where.append("instr(lower(" + expression + "),lower(?))>0")
             args.append(q)
-        for param, column, allowed in [("source", "source_type", ("user", "jejuno")), ("verification", "verification_status", ("unverified", "jejuno_verified")), ("published", "published", ("0", "1"))]:
+        for param, column, allowed in [("source", "source_type", ("user", "jejuno")), ("verification", "verification_status", ("unverified", "jejuno_verified")), ("published", "published", ("0", "1")), ("pick", "is_pick", ("0", "1"))]:
             if f.get(param) in allowed:
                 where.append("p." + column + "=?")
                 args.append(f[param])
@@ -354,15 +356,6 @@ class AdminUI:
             select = "u.id,u.username,u.nickname,u.created_at,u.status,u.role,(SELECT count(*) FROM news_posts n WHERE n.author_id=u.id AND n.author_type='user' AND n.deleted_at IS NULL) AS post_count,(SELECT count(*) FROM places p WHERE p.submitted_by_user_id=u.id AND " + ACTIVE + ") AS place_count"
             rows, page = page_rows(conn, request, select, "FROM users u", " AND ".join(where), args, "u.id DESC")
         return self.render(request, "users.html", users=rows, pagination=page)
-
-    def picks(self, request):
-        if response := self.guard(request): return response
-        year = integer(request.query_params.get("year"), today().year, 1900, 9999)
-        month = integer(request.query_params.get("month"), today().month, 1, 12)
-        with closing(self.db()) as conn:
-            rows, page = page_rows(conn, request, "k.*,p.name,p.category,p.region,p.published,p.deleted_at,p.merged_into_id", "FROM place_pick_periods k JOIN places p ON p.id=k.place_id", "k.year=? AND k.month=?", [year, month], "k.sort_order,k.id")
-            places = conn.execute("SELECT id,name,region FROM places p WHERE " + ACTIVE + " ORDER BY name").fetchall()
-        return self.render(request, "picks.html", periods=rows, places=places, pagination=page, selected_year=year, selected_month=month)
 
     def categories(self, request, kind=None):
         from restaurant_taxonomy import usage_count

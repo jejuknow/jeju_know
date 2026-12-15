@@ -15,7 +15,7 @@
   <li>장소명·주소로 기존 장소 후보를 찾습니다. 이름이나 주소를 바꾼 경우 대상 장소를 특히 주의해서 확인해주세요. 미리보기만으로는 저장되지 않습니다.</li>
   <li>현재 활성 분류 이름을 사용합니다. 이전·모호한 맛집 분류는 빈 셀로 내보내며, 기존 장소 업데이트 시 해당 분류를 유지합니다.</li>
   <li>영업시간이 단일 시간 범위이면 기존 시작·종료 열을 사용합니다. 요일별 시간 등 자유문구는 영업시간_원문 열에 보존합니다. 두 방식을 동시에 입력하지 마세요.</li>
-  <li>PICK은 이번 달에 저장된 설정만 표시하며 과거·다음 달 기록은 유지합니다. 빈 셀은 기존 업로드 규칙에 따라 수정 시 기존 값을 유지합니다.</li>
+  <li>JEJU_KNOW_PICK은 ‘예’로 설정하고 ‘아니오’로 해제합니다. 설정한 추천은 해제할 때까지 유지됩니다. 빈 셀은 기존 업로드 규칙에 따라 수정 시 기존 값을 유지합니다.</li>
   <li>Excel 수식 실행 방지를 위한 앞의 작은따옴표는 재업로드 시 복원됩니다. 최대 500행·5MB씩 나누어 업로드해주세요.</li>
 </ul></details>
 <div class="row-actions csv-downloads"><a class="secondary-btn" href="/admin/imports/template.xlsx">Excel 입력 템플릿 다운로드</a><a class="secondary-btn" href="/admin/imports/cafe/template.csv">카페 CSV 템플릿 다운로드</a><a class="secondary-btn" href="/admin/imports/restaurant/template.csv">맛집 CSV 템플릿 다운로드</a></div>
@@ -45,7 +45,7 @@
 <button class="mini-btn" type="submit" form="csvHours{{ row.line }}">다시 검증</button><small>DB는 변경하지 않습니다. 행별 저장 작업은 다시 선택해주세요.</small></fieldset>
 {% endif %}</td>
 <td>{{ (row.raw['카페_특징'] ~ ' / ' ~ row.raw['커피맛_특징']) if kind=='cafe' else (row.raw['맛집_대분류'] ~ ' / ' ~ (row.subtypes_display if row.subtypes_display is defined else row.raw['맛집_세부유형'])) }}</td>
-<td>{{ row.raw['공개여부'] or '신규 비공개 / 수정 유지' }}<br>PICK {{ row.raw['JEJU_KNOW_PICK'] or '신규 아니오 / 수정 유지' }} {{ row.raw['PICK_연도'] }} {{ row.raw['PICK_월'] }}<br>NEW {{ row.raw['NEW_노출'] or '신규 자동 / 수정 유지' }}</td>
+<td>{{ row.raw['공개여부'] or '신규 비공개 / 수정 유지' }}<br>PICK {{ row.raw['JEJU_KNOW_PICK'] or '신규 아니오 / 수정 유지' }}<br>NEW {{ row.raw['NEW_노출'] or '신규 자동 / 수정 유지' }}</td>
 <td><strong class="csv-state">{{ row.status }}</strong><ul>{% for message in row.errors + row.warnings %}<li>{{ message }}</li>{% endfor %}{% if row.same_file %}<li>같은 파일 {{ row.same_file }}행과 이름·주소가 같습니다.</li>{% endif %}{% for p in row.duplicates %}<li>기존 #{{ p.id }} {{ p.name }} · {{ p.address }}{% if not p.can_update %} (다른 카테고리: 업데이트 불가){% endif %}<div>{{ p.label }} · {{ p.reasons|join(' · ') }}</div><a href="/admin/imports/{{ kind }}/preview/{{ stage.token }}/compare/{{ row.line }}/{{ p.id }}">기존 장소와 비교 →</a></li>{% endfor %}</ul></td>
 <td><label class="csv-visually-hidden" for="action{{ row.line }}">{{ row.line }}행 작업</label><select id="action{{ row.line }}" name="action_{{ row.line }}" {% if row.errors %}disabled{% endif %}><option value="skip" {% if row.default_action=='skip' %}selected{% endif %}>건너뛰기</option><option value="create" {% if row.default_action=='create' %}selected{% endif %}>신규로 등록</option>{% if row.duplicates|selectattr('can_update')|list %}<option value="update">기존 장소 업데이트</option>{% endif %}</select>
 {% if row.duplicates|selectattr('can_update')|list %}<label for="target{{ row.line }}">업데이트 대상</label><select id="target{{ row.line }}" name="target_{{ row.line }}"><option value="">대상 선택</option>{% for p in row.duplicates if p.can_update %}<option value="{{ p.id }}">#{{ p.id }} {{ p.name }}</option>{% endfor %}</select>{% endif %}</td></tr>{% endfor %}

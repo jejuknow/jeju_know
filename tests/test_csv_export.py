@@ -155,10 +155,15 @@ class CsvExportTest(unittest.TestCase):
             conn.execute('PRAGMA query_only=ON')
             queries = []
             conn.set_trace_callback(queries.append)
-            raw = export_places(conn, 'cafe', on_date=date(2026,11,11))
+            raw = export_places(conn, 'cafe')
             first_count = len(queries)
             rows = list(csv.DictReader(io.StringIO(raw.decode('utf-8-sig'))))
-            self.assertEqual((rows[0]['JEJU_KNOW_PICK'], rows[0]['PICK_연도'], rows[0]['PICK_월']), ('예', '2026', '11'))
+            self.assertEqual(rows[0]['JEJU_KNOW_PICK'], '아니오')
+            self.assertNotIn('PICK_연도', rows[0])
+            self.assertNotIn('PICK_월', rows[0])
+            self.assertFalse(any('place_pick_periods' in query for query in queries))
+        self.execute('UPDATE places SET is_pick=1 WHERE id=?', (p['id'],))
+        self.assertEqual(self.download()[1][0]['JEJU_KNOW_PICK'], '예')
         for i in range(5):
             self.create(장소명=f'추가 {i}', 주소=f'추가 주소 {i}')
         with closing(sqlite3.connect(self.database)) as conn:
@@ -166,6 +171,6 @@ class CsvExportTest(unittest.TestCase):
             conn.execute('PRAGMA query_only=ON')
             queries = []
             conn.set_trace_callback(queries.append)
-            export_places(conn, 'cafe', on_date=date(2026,11,11))
+            export_places(conn, 'cafe')
             self.assertEqual(len(queries), first_count)
         self.assertEqual(len(self.rows('SELECT * FROM place_pick_periods')), 2)

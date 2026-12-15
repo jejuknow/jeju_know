@@ -12,6 +12,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import FormData, UploadFile
 
 from admin_roles import audit
+from admin_ui import admin_return
 from best_places import change as change_best_places
 from taxonomy_order import Conflict
 from correction_review import original_value, describe as describe_correction
@@ -39,7 +40,7 @@ def register_community_routes(app, templates, connect_db, require_csrf, flash, a
                               row_to_place, form_options, regions, secret, image_store):
     def render(request, template, status=200, **context):
         return templates.TemplateResponse(request=request, name=template, context={"current_year": today().year,
-            "current_month": today().month, "suggestion_fields": MEMBER_SUGGESTION_FIELDS,
+            "suggestion_fields": MEMBER_SUGGESTION_FIELDS,
             "member_use_options": MEMBER_USE_OPTIONS,
             "verification_labels": VERIFICATION_LABELS, **context}, status_code=status)
 
@@ -87,7 +88,7 @@ def register_community_routes(app, templates, connect_db, require_csrf, flash, a
     @app.get("/pick")
     @app.get("/picks")
     async def legacy_pick():
-        return RedirectResponse("/map?pick=current", status_code=307)
+        return RedirectResponse("/map?pick=1", status_code=307)
 
     @app.get("/best")
     async def best_page(request: Request):
@@ -512,7 +513,9 @@ def register_community_routes(app, templates, connect_db, require_csrf, flash, a
 
     @app.get("/admin/picks")
     async def picks_admin(request: Request):
-        return app.state.admin_ui.picks(request)
+        if response := admin_guard(request):
+            return response
+        return redirect("/admin/places?pick=1")
 
     @app.post("/admin/picks")
     async def picks_save(request: Request):
@@ -522,24 +525,21 @@ def register_community_routes(app, templates, connect_db, require_csrf, flash, a
         if form is None:
             return bad_csrf()
         try:
-            place_id, year, month, order = [int(str(form.get(k,""))) for k in ("place_id","year","month","sort_order")]
-            note = str(form.get("pick_note", "")).strip()
-            if not 1900 <= year <= 9999 or not 1 <= month <= 12 or not 0 <= order <= 9999 or len(note) > 2000:
+            place_id = int(str(form.get("place_id", "")))
+            if not 0 < place_id < 2**63 or form.get("is_pick") not in ("0", "1"):
                 raise ValueError
         except ValueError:
-            return HTMLResponse("적용 연도·월, 순서(0~9999), 설명(2,000자)을 확인해주세요.", status_code=400)
+            return HTMLResponse("장소와 PICK 설정을 확인해주세요.", status_code=400)
+        active = int(form["is_pick"])
         with closing(connect_db()) as conn, conn:
             conn.execute("BEGIN IMMEDIATE")
-            if not get_place(conn, place_id):
+            place = get_place(conn, place_id)
+            if not place:
                 return HTMLResponse("장소를 찾을 수 없습니다.", status_code=404)
-            active = int(form.get("is_active") == "1")
-            conn.execute("""INSERT INTO place_pick_periods(place_id,year,month,sort_order,pick_note,is_active) VALUES (?,?,?,?,?,?)
-                ON CONFLICT(place_id,year,month) DO UPDATE SET sort_order=excluded.sort_order,pick_note=excluded.pick_note,is_active=excluded.is_active""", (place_id,year,month,order,note,active))
-            if (year,month) == (today().year,today().month):
-                conn.execute("UPDATE places SET is_pick=? WHERE id=?", (active,place_id))
-            audit(conn,request,"PICK 수정","장소",place_id)
-        flash(request, "월별 PICK을 저장했습니다. 과거 기록은 유지됩니다.")
-        return redirect(f"/admin/picks?year={year}&month={month}")
+            conn.execute("UPDATE places SET is_pick=? WHERE id=?", (active, place_id))
+            audit(conn, request, "PICK 설정" if active else "PICK 해제", "장소", place_id, place["name"])
+        flash(request, "JEJU_KNOW PICK으로 설정했습니다." if active else "JEJU_KNOW PICK을 해제했습니다.")
+        return redirect(admin_return(form, "/admin/places?pick=1"))
 
     @app.get("/admin/best")
     async def best_admin(request: Request):

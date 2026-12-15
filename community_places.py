@@ -89,30 +89,16 @@ def editable(place, user_id):
             and place["verification_status"] == "unverified" and not place["deleted_at"] and not place["merged_into_id"])
 
 
-def decorate_facts(conn, place):
-    now = today()
-    period = conn.execute("SELECT * FROM place_pick_periods WHERE place_id=? AND year=? AND month=? AND is_active=1", (place["id"],now.year,now.month)).fetchone()
-    place["is_pick"] = bool(period)
-    place["pick_note"] = period["pick_note"] if period else ""
-    place["pick_order"] = period["sort_order"] if period else 0
+def decorate_facts(place):
     status = place_review(place["source_type"], place["verification_status"])
     place["status_label"], place["status_tone"] = status
     place["opening_label"] = (f'{place["opened_year"]}년' + (f' {place["opened_month"]}월' if place["opened_month"] else "") + " 오픈") if place["opened_year"] else ""
     return place
 
 
-def save_current_pick(conn, place_id, active, note=""):
-    now = today()
-    if not active and not conn.execute("SELECT 1 FROM place_pick_periods WHERE place_id=? AND year=? AND month=?", (place_id,now.year,now.month)).fetchone():
-        return
-    conn.execute("""INSERT INTO place_pick_periods(place_id,year,month,pick_note,is_active) VALUES (?,?,?,?,?)
-        ON CONFLICT(place_id,year,month) DO UPDATE SET is_active=excluded.is_active""", (place_id,now.year,now.month,note,int(active)))
-
-
 def save_admin_facts(conn, place_id, data, actor):
     conn.execute("UPDATE places SET opened_year=?,opened_month=?,website_url=?,new_override=?,verification_status=?,verified_at=CASE WHEN ?='jejuno_verified' THEN COALESCE(verified_at,CURRENT_TIMESTAMP) ELSE NULL END,verified_by=CASE WHEN ?='jejuno_verified' THEN ? ELSE NULL END WHERE id=?",
                  (data["opened_year"],data["opened_month"],data["website_url"],data["new_override"],data["verification_status"],data["verification_status"],data["verification_status"],actor,place_id))
-    save_current_pick(conn, place_id, data["is_pick"], data["reason"])
 
 
 def merge_places(conn, source_id, target_id, actor):
@@ -130,8 +116,10 @@ def merge_places(conn, source_id, target_id, actor):
     conn.execute("UPDATE places SET merged_into_id=?,published=0,updated_at=CURRENT_TIMESTAMP WHERE id=? OR merged_into_id=?", (target_id,source_id,source_id))
     conn.execute("UPDATE place_correction_suggestions SET place_id=? WHERE place_id=?", (target_id,source_id))
     conn.execute("INSERT OR IGNORE INTO best_collection_places SELECT collection_id,?,sort_order FROM best_collection_places WHERE place_id=?", (target_id,source_id))
-    conn.execute("""INSERT OR IGNORE INTO place_pick_periods(place_id,year,month,sort_order,pick_note,is_active,created_at)
-        SELECT ?,year,month,sort_order,pick_note,is_active,created_at FROM place_pick_periods WHERE place_id=?""", (target_id,source_id))
+    # Keep past periods attached to their original place. The surviving place
+    # inherits a fixed recommendation from either side of the merge.
+    if source["is_pick"] == 1 and not target["is_pick"]:
+        conn.execute("UPDATE places SET is_pick=1 WHERE id=?", (target_id,))
     if source["category_id"] == target["category_id"]:
         conn.execute("INSERT OR IGNORE INTO place_category_links SELECT ?,category_id FROM place_category_links WHERE place_id=?", (target_id,source_id))
     conn.execute("INSERT INTO place_merge_log(source_id,target_id,merged_by) VALUES (?,?,?)", (source_id,target_id,actor))

@@ -49,6 +49,7 @@ from community_routes import register_community_routes
 from admin_ui import AdminUI, admin_context, admin_return, admin_save_response
 from admin_settings import read_settings, catalog
 from site_links import public_context as site_links_context, migrate as migrate_site_links
+from fixed_pick_migration import migrate as migrate_fixed_pick
 from admin_ui_migrations import backup_before_admin_ui, migrate_admin_ui
 from basic_place_info_migrations import backup_before_basic_place_info, migrate_basic_place_info
 from submission_migrations import backup_before_submission, migrate_submission
@@ -249,7 +250,7 @@ def create_app(test_config=None):
             "public_issue_categories": list(PUBLIC_CATEGORIES.values()), "issue_today": community_today().isoformat(),
             "member": current_user(request),
             "verification_labels": VERIFICATION_LABELS,
-            "current_year": community_today().year, "current_month": community_today().month,
+            "current_year": community_today().year,
         }
 
     templates = Jinja2Templates(directory=BASE_DIR / "templates", context_processors=[context_processor])
@@ -409,6 +410,7 @@ def create_app(test_config=None):
         from operational_health import migrate as migrate_operational_health
         migrate_operational_health(app.state.database)
         migrate_site_links(app.state.database)
+        migrate_fixed_pick(app.state.database)
 
     templates.env.globals.update(issue_time_options=TIME_OPTIONS, issue_time_mode=time_mode)
     init_db()
@@ -471,7 +473,7 @@ def create_app(test_config=None):
         )
         place["companions"] = parse_json_list(place.get("companions"))
         place["features"] = parse_json_list(place.get("features"))
-        place["is_pick"] = bool(place.get("is_pick"))
+        place["is_pick"] = place.get("is_pick") == 1
         place["is_example"] = bool(place.get("is_example"))
         place["published"] = bool(place.get("published"))
         public_features = list(place["features"])
@@ -482,7 +484,7 @@ def create_app(test_config=None):
         place["features_public"] = public_features
         conn = connect_db()
         try:
-            decorate_facts(conn, place)
+            decorate_facts(place)
             decorate_details(conn, place)
             decorate_focus(place, conn)
             place['region_label'] = {i['value']:i['label'] for i in catalog(conn,'region',True)}.get(place['region'],place['region'])
@@ -791,10 +793,6 @@ def create_app(test_config=None):
         conn = connect_db()
         try:
             rows = public_search(conn, category, q, region, companion, detail, condition, pick, new, focus, cuisine)
-            if pick == "current":
-                period = community_today()
-                orders = dict(conn.execute("SELECT place_id,sort_order FROM place_pick_periods WHERE year=? AND month=? AND is_active=1", (period.year,period.month)))
-                rows.sort(key=lambda p: (orders.get(p['id'],0),p['id']))
             total = len(rows)
             # MAP needs the complete coordinate set for existing bounds/nearby behavior,
             # but never full detail records or image galleries. Lists are paginated.
@@ -1492,7 +1490,8 @@ def create_app(test_config=None):
         with plan.transaction() as conn:
             related = conn.execute("SELECT (SELECT count(*) FROM place_pick_periods WHERE place_id=?) + (SELECT count(*) FROM place_correction_suggestions WHERE place_id=?) + (SELECT count(*) FROM best_collection_places WHERE place_id=?) + (SELECT count(*) FROM place_merge_log WHERE source_id=? OR target_id=?)", (place_id,place_id,place_id,place_id,place_id)).fetchone()[0]
             related += conn.execute('SELECT count(*) FROM restaurant_ranking_items WHERE place_id=?', (place_id,)).fetchone()[0]
-            if related:
+            # Retain fixed picks just as we retain places with legacy recommendation history.
+            if related or conn.execute("SELECT 1 FROM places WHERE id=? AND is_pick=1", (place_id,)).fetchone():
                 for owner in conn.execute("SELECT id FROM places WHERE id=? OR merged_into_id=?", (place_id,place_id)).fetchall():
                     plan.delete_owner(conn, owner[0])
                 conn.execute("UPDATE places SET published=0,deleted_at=CURRENT_TIMESTAMP WHERE id=?", (place_id,))

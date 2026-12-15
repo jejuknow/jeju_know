@@ -5,11 +5,13 @@ test('individual condition removal preserves unrelated filters and clears depend
  filters.removeFilter(s,'companions','부모님');assert.deepEqual(s.companions,['아이']);
  filters.removeFilter(s,'category','food');assert.equal(s.cuisine,'');assert.deepEqual(s.terms,[]);assert.equal(s.region,'조천');
 });
-test('monthly PICK and NEW survive URLs without masquerading as a category',()=>{
-  const state={...filters.defaultState(),pick:'current',new:'current'};
+test('fixed PICK and NEW survive URLs without masquerading as a category',()=>{
+  const state=filters.fromParams(new URLSearchParams('pick=current&new=current'));
+  assert.equal(state.pick,'1');
+  assert.equal(filters.href('/map',state),'/map?pick=1&new=current');
   assert.deepEqual(filters.fromParams(filters.params(state)),state);
   assert.equal(state.category,'');
-  assert.deepEqual(filters.labels(state,{categories:[],terms:[]}),['이달의 JEJU_KNOW PICK','신상']);
+  assert.deepEqual(filters.labels(state,{categories:[],terms:[]}),['JEJU_KNOW PICK','신상']);
 });
 test('base selection and optional multiple details toggle and reset on category switch',()=>{
   const state=filters.defaultState();assert.deepEqual(state.terms,[]);
@@ -35,7 +37,7 @@ test('DB names drive detail choices and preserve IDs through renaming',()=>{
 });
 
 test('FIND MAP and registration links retain every active filter and NEW context',()=>{
-  const state={cuisine:'',focus:[],category:'food',region:'애월',companions:['부모님','아이'],terms:['food-western'],q:'바다 & 숲',condition:'rain',pick:'current',new:'current'};
+  const state={cuisine:'',focus:[],category:'food',region:'애월',companions:['부모님','아이'],terms:['food-western'],q:'바다 & 숲',condition:'rain',pick:'1',new:'current'};
   for(const path of ['/find','/map']){
     const url=new URL(filters.href(path,state),'https://example.test');
     assert.equal(url.pathname,path);assert.deepEqual(filters.fromParams(url.searchParams),state);

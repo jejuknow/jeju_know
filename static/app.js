@@ -99,7 +99,7 @@ async function boot(){
     const config=await fetch('/api/place-taxonomy');
     if(!config.ok)throw new Error('데이터 로딩 실패');
     taxonomy=await config.json();
-    if($('pickGrid'))fetch('/api/places?pick=current&limit=3').then(r=>{if(!r.ok)throw new Error();return r.json();}).then(all=>{
+    if($('pickGrid'))fetch('/api/places?pick=1&limit=3').then(r=>{if(!r.ok)throw new Error();return r.json();}).then(all=>{
       const picks=all.filter(p=>p.is_pick).slice(0,3);
       $('pickGrid').innerHTML=picks.length?picks.map(p=>cards.pickCard(p,(p.region_label||search.regionLabel(p.region)))).join(''):'<p>아직 공개된 JEJU_KNOW PICK이 없습니다.</p>';
     }).catch(()=>{$('pickGrid').textContent='PICK 정보를 불러오지 못했습니다.';});

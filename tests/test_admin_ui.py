@@ -115,17 +115,31 @@ class AdminUITest(unittest.TestCase):
         self.assertEqual(self.post(self.admin,f'/admin/suggestions/{sid}/review',action='reject').status_code,303)
         self.assertNotIn('제안 이름',self.admin.get('/admin/suggestions').text)
 
-    def test_new_year_and_monthly_pick_use_shared_places(self):
+    def test_new_year_and_fixed_pick_use_shared_places(self):
         a=self.place(name='올해 장소',opened_year=self.now.year,opened_month=self.now.month)
-        b=self.place(name='작년 장소',opened_year=self.now.year-1,duplicate_ack='1')
+        b=self.place(name='작년 장소',address='제주시 점검로 372',opened_year=self.now.year-1,duplicate_ack='1')
+        self.execute('UPDATE places SET published=1')
         self.assertIn('올해 장소',self.admin.get('/admin/new').text)
         self.assertNotIn('작년 장소',self.admin.get('/admin/new').text)
         self.assertNotIn('작년 장소',self.admin.get(f'/admin/new?year={self.now.year-1}').text)
-        self.post(self.admin,'/admin/picks',place_id=a['id'],year=self.now.year,month=self.now.month,sort_order=2,pick_note='이달 설명',is_active='1')
-        self.assertIn('이달 설명',self.admin.get('/admin/picks').text)
-        self.post(self.admin,'/admin/picks',place_id=a['id'],year=self.now.year,month=self.now.month,sort_order=2,pick_note='보존 기록')
+        original = self.rows('SELECT * FROM places')
+        url = '/admin/places?pick=1'
+        self.assertEqual(self.admin.get('/admin/picks',follow_redirects=False).headers['location'], url)
+        self.assertEqual(self.post(self.admin,'/admin/picks',place_id=a['id'],year=2026,month=12).status_code,400)
+        self.assertEqual(self.admin.post('/admin/picks',data={'place_id':a['id'],'is_pick':'1'}).status_code,400)
+        self.assertEqual(self.post(self.admin,'/admin/picks',place_id=a['id'],is_pick='1').status_code,303)
+        dashboard=self.admin.get('/admin')
+        self.assertNotIn('이번 달 PICK',dashboard.text)
+        self.assertEqual(dashboard.context['admin_counts']['picks'],1)
+        page=self.admin.get(url)
+        self.assertIn('올해 장소 PICK 해제',page.text)
+        self.assertNotIn('작년 장소',page.text)
+        self.assertIn('작년 장소 PICK 설정',self.admin.get('/admin/places?pick=0').text)
+        self.assertEqual([p['id'] for p in self.api('?pick=1&new=current')], [a['id']])
+        self.assertEqual(self.post(self.admin,'/admin/picks',place_id=a['id'],is_pick='0').status_code,303)
         self.assertFalse(self.api('?pick=current'))
-        self.assertIn('보존 기록',self.admin.get('/admin/picks').text)
+        self.assertEqual(self.rows('SELECT * FROM places'),original)
+        self.assertFalse(self.rows('SELECT * FROM place_pick_periods'))
 
     def test_managed_focus_add_rename_disable_and_used_delete_guard(self):
         route='/admin/classifications/cafe_focus'

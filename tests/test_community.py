@@ -86,7 +86,7 @@ class CommunityTest(unittest.TestCase):
         return self.visitor.get('/api/places'+query).json()
 
     def pick(self,p,**values):
-        return self.post(self.admin,'/admin/picks',place_id=p['id'],year=self.now.year,month=self.now.month,sort_order='0',is_active='1',**values)
+        return self.post(self.admin,'/admin/picks',place_id=p['id'],is_pick='1',**values)
 
     def suggestion(self,p,**data):
         return self.post(self.member,f"/places/{p['id']}/suggest",field='name',new_value='바뀐 장소 이름',reason='현장 안내판 확인했습니다',**data)
@@ -98,7 +98,7 @@ class CommunityTest(unittest.TestCase):
             nav=re.search(r'<nav class="primary-nav" aria-label="주요 메뉴".*?</nav>',page.text,re.S)[0]
             self.assertEqual(re.findall(r'>(FIND|NEW|ISSUE|MAP|BEST)</a>',nav),['FIND','NEW','ISSUE','MAP','BEST'])
             self.assertNotIn('PICK',nav);self.assertNotIn('제휴',nav)
-        self.assertEqual(self.visitor.get('/pick',follow_redirects=False).headers['location'],'/map?pick=current')
+        self.assertEqual(self.visitor.get('/pick',follow_redirects=False).headers['location'],'/map?pick=1')
         home=self.visitor.get('/').text
         for anchor in ('finder','pick','collections'): self.assertIn(f'id="{anchor}"',home)
 
@@ -296,27 +296,39 @@ class CommunityTest(unittest.TestCase):
     def test_23_pick_only_admin_and_category_unchanged(self):
         p=self.place()
         self.assertEqual(self.post(self.member,'/admin/picks',place_id=p['id']).status_code,303)
-        self.assertEqual(self.pick(p,pick_note='운영자의 추천').status_code,303)
+        self.execute("UPDATE places SET reason='운영자의 추천',published=1 WHERE id=?", (p['id'],))
+        self.assertEqual(self.pick(p).status_code,303)
         self.assertEqual(self.api('?pick=current')[0]['pick_note'],'운영자의 추천')
         self.assertEqual(self.api()[0]['category'],'카페')
-        self.assertEqual(self.api()[0]['verification_status'],'unverified')
+        self.assertEqual(self.api('?view=map')[0]['verification_status'],'unverified')
 
-    def test_24_pick_month_boundaries_archive_and_inactive(self):
-        p=self.place();self.pick(p)
-        self.execute('INSERT INTO place_pick_periods(place_id,year,month) VALUES (?,?,?)',(p['id'],self.now.year+1,1))
-        with patch('place_taxonomy.today',return_value=date(self.now.year+1,2,1)),patch('community_places.today',return_value=date(self.now.year+1,2,1)):
-            self.assertEqual(self.api('?pick=current'),[]);self.assertFalse(self.api()[0]['is_pick'])
-        self.execute('UPDATE place_pick_periods SET is_active=0 WHERE year=?',(self.now.year,))
-        self.assertEqual(self.api('?pick=current'),[])
+    def test_24_pick_is_fixed_across_year_boundary_despite_monthly_history(self):
+        p=self.place()
+        other=self.place(name='예전 추천',address='제주시 다른 주소')
+        self.execute('UPDATE places SET published=1')
+        self.pick(p)
+        self.execute('INSERT INTO place_pick_periods(place_id,year,month,is_active) VALUES (?,2026,12,0)',(p['id'],))
+        self.execute('INSERT INTO place_pick_periods(place_id,year,month,is_active) VALUES (?,2027,1,1)',(other['id'],))
+        for day in (date(2026,12,31),date(2027,1,1)):
+            with patch('place_taxonomy.today',return_value=day), patch('community_places.today',return_value=day), patch('app.community_today',return_value=day):
+                for value in ('current','1'):
+                    self.assertEqual([r['id'] for r in self.api('?pick='+value)], [p['id']])
+                    self.assertEqual([r['id'] for r in self.api('?view=map&pick='+value)], [p['id']])
+                    self.assertEqual(self.visitor.get('/find?pick='+value).context['initial_total'],1)
+                self.assertIn('JEJU_KNOW PICK ★',self.visitor.get('/place/'+p['slug']).text)
+                self.assertNotIn('JEJU_KNOW PICK ★',self.visitor.get('/place/'+other['slug']).text)
         self.assertEqual(len(self.rows('SELECT * FROM place_pick_periods')),2)
 
     def test_25_pick_order_hidden_and_missing_coordinates(self):
         first=self.place();second=self.place(name='음식점',address='제주시 다른 주소')
         self.execute('UPDATE places SET latitude=NULL,longitude=NULL WHERE id=?',(second['id'],))
         self.pick(first);self.pick(second)
-        self.execute('UPDATE place_pick_periods SET sort_order=10 WHERE place_id=?',(first['id'],))
+        self.execute('UPDATE places SET published=1,updated_at=CURRENT_TIMESTAMP')
+        for p,order in [(first,0),(second,10)]:
+            self.execute('INSERT INTO place_pick_periods(place_id,year,month,sort_order) VALUES (?,?,?,?)',
+                         (p['id'],self.now.year,self.now.month,order))
         self.assertEqual([p['id'] for p in self.api('?pick=current')],[second['id'],first['id']])
-        self.assertFalse(self.api('?pick=current')[0]['has_coordinates'])
+        self.assertFalse(self.api('?view=map&pick=1')[0]['has_coordinates'])
         self.execute('UPDATE places SET published=0 WHERE id=?',(first['id'],))
         self.assertEqual(len(self.api('?pick=current')),1)
 
@@ -336,6 +348,7 @@ class CommunityTest(unittest.TestCase):
     def test_27_merge_keeps_relations_and_old_links(self):
         source=self.place();target=self.place(name='유지할 장소',address='제주시 새 주소')
         self.execute("UPDATE places SET image_url='https://example.com/legacy-photo.jpg' WHERE id=?",(source['id'],))
+        self.execute('UPDATE places SET published=1')
         self.suggestion(source);self.pick(source)
         self.post(self.admin,'/admin/best/1/places',action='add',place_id=source['id'])
         self.assertEqual(self.post(self.admin,f"/admin/places/{source['id']}/merge",target_id=target['id'],confirm_merge='1').status_code,303)
@@ -418,7 +431,9 @@ class CommunityTest(unittest.TestCase):
         self.assertEqual(self.api(),[])
 
     def test_35_restart_keeps_places_picks_suggestions_and_users(self):
-        p=self.place();self.pick(p);self.suggestion(p)
+        p=self.place()
+        self.execute('UPDATE places SET published=1')
+        self.pick(p);self.suggestion(p)
         before={table:self.rows(f'SELECT * FROM {table}') for table in ('places','place_pick_periods','place_correction_suggestions','users','categories')}
         restarted=create_app(self.config)
         with TestClient(restarted) as client: self.assertEqual(len(client.get('/api/places').json()),1)
@@ -440,7 +455,10 @@ class CommunityTest(unittest.TestCase):
         self.assertEqual(len(self.api()),1)
 
     def test_40_admin_delete_retains_suggestion_and_pick_archive(self):
-        p=self.place();self.suggestion(p);self.pick(p)
+        p=self.place()
+        self.execute('UPDATE places SET published=1')
+        self.suggestion(p);self.pick(p)
+        self.execute('INSERT INTO place_pick_periods(place_id,year,month) VALUES (?,2024,1)',(p['id'],))
         self.post(self.admin,'/admin/best/1/places',place_id=p['id'],action='add')
         self.assertEqual(self.post(self.admin,f"/admin/places/{p['id']}/delete").status_code,303)
         self.assertEqual(self.api(),[])
@@ -543,8 +561,10 @@ class CommunityMigrationTest(unittest.TestCase):
     def test_36_legacy_backup_preserves_all_original_columns_and_pick(self):
         with tempfile.TemporaryDirectory() as folder:
             db=str(Path(folder)/'old.db')
-            # Build exactly the previous commit's schema through its existing migration functions.
-            with patch.dict(os.environ,{'JEJUNO_SKIP_SEED':'1'}),patch('app.migrate_community'),patch('app.backup_before_community_migration'),patch('app.migrate_admin_ui'),patch('app.migrate_admin_place_cleanup'),patch('correction_migrations.migrate'),patch('user_place_auto_publish_migration.migrate'):
+            # Stop at the legacy schema boundary, before any dependent migrations.
+            with patch.dict(os.environ, {'JEJUNO_SKIP_SEED':'1'}), \
+                    patch('app.migrate_community', side_effect=RuntimeError('before community')), \
+                    self.assertRaisesRegex(RuntimeError, 'before community'):
                 create_app({'TESTING':True,'DATABASE':db,'SECRET_KEY':'migration-test'})
             with closing(sqlite3.connect(db)) as conn,conn:
                 conn.execute("INSERT INTO places(slug,name,category,region,is_pick,companions,checked_at) VALUES ('old','기존 장소','카페','애월',1,'[\"부모님\"]','2020-01-01')")

@@ -70,6 +70,7 @@ def migrate_community(database, backup_path):
             created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
             reviewed_at TEXT, reviewed_by TEXT, review_note TEXT NOT NULL DEFAULT '')""")
         conn.execute("CREATE INDEX place_suggestions_status_idx ON place_correction_suggestions(status,place_id)")
+        # Legacy monthly PICK history; public PICK now uses places.is_pick.
         conn.execute("""CREATE TABLE place_pick_periods (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             place_id INTEGER NOT NULL REFERENCES places(id) ON DELETE RESTRICT,

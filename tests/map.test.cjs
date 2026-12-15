@@ -199,7 +199,7 @@ test('nearby radius mode keeps photos even when the radius bounds need a wide le
  }finally{global.document=oldDocument;}
 });
 
-test('current monthly PICK takes priority over explicit verification, independently of category',()=>{
+test('fixed PICK takes priority over explicit verification, independently of category',()=>{
  for(const category of ['food','cafe','attraction']){
   assert.equal(placeStatus({category,is_pick:true,verification_status:'jejuno_verified'}).key,'pick');
   assert.equal(placeStatus({category,is_pick:false,verification_status:'jejuno_verified'}).key,'verified');

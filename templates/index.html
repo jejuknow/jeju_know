@@ -15,7 +15,7 @@
         <p class="hero-subtitle"><span>맛집·카페·행사부터 제주 소식까지.</span> <span>제주노의 추천과 함께 모은 장소 정보를 만나보세요.</span></p>
         <div class="hero-actions">
           <a class="hero-primary" href="#finder">내 조건으로 장소 찾기</a>
-          {% if site_settings.home_pick %}<a class="hero-secondary" href="/map?pick=current">JEJU_KNOW PICK 보기</a>{% endif %}
+          {% if site_settings.home_pick %}<a class="hero-secondary" href="/map?pick=1">JEJU_KNOW PICK 보기</a>{% endif %}
         </div>
       </div>
       <div class="hero-discovery">
@@ -80,7 +80,7 @@
 
   {% include '_place_results.html' %}
 
-  {% if site_settings.home_pick %}<section class="section soft" id="pick"><div class="wrap"><div class="section-head"><div><p class="kicker">JEJU_KNOW PICK</p><h2>이달의 JEJU_KNOW PICK</h2><p class="section-copy">JEJU_KNOW가 이번 달 고른 장소</p></div><a class="text-btn" href="/map?pick=current">지도에서 PICK 보기 →</a></div><div id="pickGrid" class="pick-grid"></div></div></section>{% endif %}
+  {% if site_settings.home_pick %}<section class="section soft" id="pick"><div class="wrap"><div class="section-head"><div><h2>JEJU_KNOW PICK</h2><p class="section-copy">제주노가 계속 추천하고 싶은 장소</p></div><a class="text-btn" href="/map?pick=1">지도에서 PICK 보기 →</a></div><div id="pickGrid" class="pick-grid"></div></div></section>{% endif %}
 
   {% if site_settings.home_best %}<section class="section wrap" id="collections">
     <div class="section-head"><div><p class="kicker">CURATED LIST</p><h2>상황별 추천 모음</h2><p class="section-copy">함께하는 사람과 오늘의 날씨에 맞춰 제주를 골라보세요.</p></div></div>
@@ -97,4 +97,4 @@
   </section>
 </main>
 {% endblock %}
-{% block scripts %}<script src="/static/place-search.js?v=20261028-public"></script><script src="/static/home-cards.js?v=20261104-seo"></script><script src="/static/app.js?v=20261116-audit"></script>{% endblock %}
+{% block scripts %}<script src="/static/place-search.js?v=20261215-fixed-pick"></script><script src="/static/home-cards.js?v=20261104-seo"></script><script src="/static/app.js?v=20261215-fixed-pick"></script>{% endblock %}

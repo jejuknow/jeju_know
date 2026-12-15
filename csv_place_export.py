@@ -3,15 +3,13 @@ import json
 from collections import defaultdict
 
 from admin_settings import catalog
-from community_migrations import today
 from csv_place_import import CHOICES, DETAILS, EXPORT_HEADERS, KINDS, TEXT, export_csv
 from restaurant_taxonomy import official_terms
 from submission_fields import controls
 
 
-def place_rows(conn, kind, *, on_date=None, place_id=None):
+def place_rows(conn, kind, *, place_id=None):
     """Yield import-compatible rows in stable place order, without user/account data."""
-    on_date = on_date or today()
     category = conn.execute("SELECT id FROM categories WHERE type='place' AND slug=?", (KINDS[kind][1],)).fetchone()
     if not category:
         return
@@ -25,8 +23,6 @@ def place_rows(conn, kind, *, on_date=None, place_id=None):
             JOIN places p ON p.id=l.place_id WHERE p.category_id=?
             AND p.deleted_at IS NULL AND p.merged_into_id IS NULL''', (category_id,)):
         linked[row['place_id']].add(row['category_id'])
-    picks = {r['place_id']: dict(r) for r in conn.execute('''SELECT place_id,year,month,is_active
-             FROM place_pick_periods WHERE year=? AND month=?''', (on_date.year, on_date.month))}
     regions = {r['value']: r['label'] for r in catalog(conn, 'region')}
     companions = {r['value']: r['label'] for r in catalog(conn, 'companion')}
     for saved in places:
@@ -64,11 +60,8 @@ def place_rows(conn, kind, *, on_date=None, place_id=None):
                 if len(children) <= 3:
                     row['맛집_대분류'] = parents[0]['name']
                     row['맛집_세부유형'] = '|'.join(t['name'] for t in children)
-        if pick := picks.get(p['id']):
-            row.update({'JEJU_KNOW_PICK': '예' if pick['is_active'] else '아니오',
-                        'PICK_연도': pick['year'], 'PICK_월': pick['month']})
         yield row
 
 
-def export_places(conn, kind, *, on_date=None):
-    return export_csv(EXPORT_HEADERS[kind], place_rows(conn, kind, on_date=on_date))
+def export_places(conn, kind):
+    return export_csv(EXPORT_HEADERS[kind], place_rows(conn, kind))

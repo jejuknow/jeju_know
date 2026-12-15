@@ -97,8 +97,7 @@ class FreshnessTests(unittest.TestCase):
         self.assertEqual(response.status_code,303)
         self.assertEqual(len(self.rows('SELECT * FROM images')),1)
         self.assertEqual(stamp(),confirmed)
-        self.assertEqual(self.post(self.admin,'/admin/picks',place_id=pid,year=self.now.year,month=self.now.month,
-                                   sort_order=0,is_active='1').status_code,303)
+        self.assertEqual(self.post(self.admin,'/admin/picks',place_id=pid,is_pick='1').status_code,303)
         self.assertEqual(stamp(),confirmed)
         self.assertEqual(self.post(self.admin,f'/admin/places/{pid}/toggle-published').status_code,303)
         self.assertEqual(stamp(),confirmed)

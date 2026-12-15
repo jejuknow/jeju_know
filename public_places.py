@@ -17,8 +17,8 @@ MAP_FIELDS = (
 
 def summary(place, *, map_view=False):
     result = {key: place.get(key) for key in (MAP_FIELDS if map_view else CARD_FIELDS)}
-    # PICK uses the editorial reason when its monthly note is empty.
-    result['pick_note'] = (place.get('pick_note') or place.get('reason') or '') if place.get('is_pick') else ''
+    # Keep the API field for existing cards without consulting archived periods.
+    result['pick_note'] = (place.get('reason') or '') if place.get('is_pick') else ''
     if map_view:
         from image_uploads import marker_thumbnail_url
         result['thumbnail_url'] = marker_thumbnail_url(place)

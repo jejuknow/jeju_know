@@ -82,7 +82,8 @@ class MapPhotoTest(unittest.TestCase):
         for place in (verified, pick):
             self.execute("UPDATE places SET verification_status='jejuno_verified' WHERE id=?", (place['id'],))
         self.execute('INSERT INTO place_pick_periods(place_id,year,month,is_active) VALUES (?,?,?,1)',
-                     (pick['id'], self.now.year, self.now.month))
+                     (verified['id'], self.now.year, self.now.month))
+        self.execute('UPDATE places SET is_pick=1 WHERE id=?', (pick['id'],))
         before = self.rows('SELECT * FROM places'), self.rows('SELECT * FROM place_pick_periods')
         places = {p['id']: p for p in self.visitor.get('/api/places?view=map').json()}
         self.assertEqual(places[user['id']]['thumbnail_url'], '')
