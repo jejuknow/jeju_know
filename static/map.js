@@ -413,7 +413,7 @@
       reviewLink.append(score,element('span','','리뷰 '+count+'개'));
     }else reviewLink.append(element('span','','리뷰 없음'));
     reviewLink.append(element('strong','',count?'리뷰 보기':'첫 리뷰 남기기'));
-    content.append(header,reviewLink,element('p','map-recommendation',place.one_line||'상세 페이지에서 장소 정보를 확인하세요.'));
+    content.append(header,element('p','map-recommendation',place.one_line||'상세 페이지에서 장소 정보를 확인하세요.'));
     const features=(place.classification_terms||[]).filter(term=>
       term.type===(place.category_slug==='cafe'?'cafe_feature':'restaurant_subcategory')).slice(0,3);
     if(features.length){
@@ -434,7 +434,7 @@
       directions.target='_blank';directions.rel='noopener noreferrer';actions.append(directions);
     }
     actions.append(correction);
-    body.append(content,actions);selected.append(close,body);selected.hidden=false;
+    body.append(content,reviewLink,actions);selected.append(close,body);selected.hidden=false;
     view?.select(id,selected);
     if(mobile.media.matches) close.focus({preventScroll:true});
   }
