@@ -54,7 +54,10 @@ class SimpleMemberFormTest(unittest.TestCase):
         saved = self.rows('SELECT * FROM places')[0]
         self.assertEqual([saved[k] for k in MEMBER_USAGE_LABELS],['가능','불가','가능','미확인'])
         self.assertEqual(saved['note'],'골목 안쪽 입구를 이용하세요.')
-        self.assertEqual((saved['published'],saved['verification_status'],saved['is_pick']),(1,'unverified',0))
+        self.assertEqual((saved['published'],saved['verification_status'],saved['is_pick']),(0,'unverified',0))
+        # Accepting a correction alone cannot enable reviews on an unpublished place.
+        self.assertEqual(self.post(self.other, f"/places/{p['id']}/reviews", rating=4, content='방문 후기').status_code,404)
+        self.assertEqual(self.post(self.admin, f"/admin/places/{p['id']}/toggle-published").status_code,303)
         self.assertIn(saved['note'],self.visitor.get('/place/'+p['slug']).text)
 
     @patch('community_routes.rate_limited', return_value=False)
@@ -84,6 +87,8 @@ class SimpleMemberFormTest(unittest.TestCase):
         for key in ('companions','reservation_status','waiting_status','parking_status','note'):
             self.assertEqual(after[key],before[key])
         self.assertFalse(self.rows('SELECT * FROM place_correction_suggestions'))
+        self.assertEqual(after['published'],0)
+        self.assertEqual(self.post(self.admin,f'/admin/places/{p["id"]}/toggle-published').status_code,303)
         url=f'/places/{p["id"]}/suggest'
         html=self.member.get(url).text
         self.assertNotIn('value="reservation_status"',html)

@@ -403,7 +403,17 @@
     intro.append(element('h3','',place.name),element('p','map-meta',`${(place.region_label||regionLabel(place.region))} · ${place.category}`));
     header.append(thumbnail(place),intro);
     cardStatus.append(content,cardPresentation(place));
-    content.append(header,element('p','map-recommendation',place.one_line||'상세 페이지에서 장소 정보를 확인하세요.'));
+    const reviewLink=element('a','map-review');
+    reviewLink.href=`/place/${encodeURIComponent(place.slug)}#reviews`;
+    const count=place.review_count;
+    if(count){
+      const average=place.review_average.toFixed(1),stars=Math.round(place.review_average);
+      const score=element('span','map-review-score','★'.repeat(stars)+'☆'.repeat(5-stars)+' '+average);
+      score.setAttribute('aria-label',`평균 ${average}점`);
+      reviewLink.append(score,element('span','','리뷰 '+count+'개'));
+    }else reviewLink.append(element('span','','리뷰 없음'));
+    reviewLink.append(element('strong','',count?'리뷰 보기':'첫 리뷰 남기기'));
+    content.append(header,reviewLink,element('p','map-recommendation',place.one_line||'상세 페이지에서 장소 정보를 확인하세요.'));
     const features=(place.classification_terms||[]).filter(term=>
       term.type===(place.category_slug==='cafe'?'cafe_feature':'restaurant_subcategory')).slice(0,3);
     if(features.length){

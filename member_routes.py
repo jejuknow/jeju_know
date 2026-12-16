@@ -74,6 +74,8 @@ def register_member_routes(app, templates, connect_db, require_csrf, flash,
     def login_destination(value):
         # Only known participation pages; never redirect to an arbitrary host.
         value = str(value or '')
+        if value == "/account/reviews" or re.fullmatch(r"/place/[\w-]{1,512}#reviews", value):
+            return value
         return value if len(value) <= 10000 and re.fullmatch(r'/issues/new|/map/register(?:\?[^\s#]*)?|/places/(?:new(?:\?from=new)?|[0-9]+/(?:edit|suggest))|/account/(?:places|issues|suggestions|inquiries|settings)|/account/inquiries/[0-9]+|/contact\?issue_id=[0-9]+', value) else '/account'
 
     def guard(request):

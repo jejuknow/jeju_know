@@ -25,10 +25,13 @@ SCOPES = {
     "suggestions": ("place_correction_suggestions p JOIN places loc ON loc.id=p.place_id",
                     "p.user_id=?", "COALESCE(p.reviewed_at,p.created_at)"),
     "inquiries": ("contact_inquiries p", "p.user_id=?", "p.updated_at"),
+    "reviews": ("place_reviews p JOIN places loc ON loc.id=p.place_id",
+                "p.user_id=? AND loc.published=1 AND COALESCE(loc.is_example,0)=0 AND loc.deleted_at IS NULL AND loc.merged_into_id IS NULL",
+                "p.created_at"),
 }
-TABS = {"all": "전체 활동", "places": "내 장소", "issues": "내 EVENT", "suggestions": "수정 제안", "inquiries": "내 문의"}
+TABS = {"all": "전체 활동", "places": "내 장소", "reviews": "내 리뷰", "issues": "내 EVENT", "suggestions": "수정 제안", "inquiries": "내 문의"}
 CARDS = {"places": "등록 장소", "issues": "제주 EVENT", "suggestions": "수정 제안", "inquiries": "내 문의"}
-KINDS = {"places": "장소 등록", "issues": "EVENT 등록", "suggestions": "수정 제안", "inquiries": "문의"}
+KINDS = {"places": "장소 등록", "reviews": "장소 리뷰", "issues": "EVENT 등록", "suggestions": "수정 제안", "inquiries": "문의"}
 PAGE_SIZE = 10
 RECENT_LIMIT = 8
 
@@ -69,6 +72,8 @@ def activity_rows(conn, section, uid, day: date, limit, offset=0, *, recent=Fals
         fields += f", CASE WHEN {visible} THEN 1 ELSE 0 END AS visible"
     elif section == "suggestions":
         fields += ", loc.name AS place_name"
+    elif section == "reviews":
+        fields += ", loc.name AS place_name,loc.slug AS place_slug"
     rows = conn.execute(f"""SELECT {fields},datetime({changed}) AS activity_time FROM {source}
                           WHERE {scope} ORDER BY activity_time DESC,p.id DESC LIMIT ? OFFSET ?""",
                         [*args, uid, limit, offset]).fetchall()
@@ -85,6 +90,9 @@ def activity_rows(conn, section, uid, day: date, limit, offset=0, *, recent=Fals
             item.update(visible=shown, can_edit=editable(r, uid))
             if shown:
                 link = "/place/" + r["slug"]
+        elif section == "reviews":
+            title, labels = r["place_name"], [status.VISIBILITY[r["status"] == "visible"]]
+            link = "/place/" + r["place_slug"] + "#reviews"
         elif section == "issues":
             item["category"] = ALIASES.get(item["category"], item["category"])
             item.update(schedule(item, day))
@@ -115,6 +123,7 @@ def register_activity_routes(app, templates, connect_db):
 
     @app.get("/account")
     @app.get("/account/places")
+    @app.get("/account/reviews")
     @app.get("/account/issues")
     @app.get("/account/suggestions")
     @app.get("/account/inquiries")

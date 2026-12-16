@@ -1,0 +1,85 @@
+{% macro stars(score) -%}
+  {% set filled = (score + 0.5)|int %}
+  <span class="review-stars" aria-label="{{ score }}점" role="img">{{ '★' * filled }}{{ '☆' * (5 - filled) }}</span>
+{%- endmacro %}
+
+{% macro editor(existing) %}
+  {% set draft = review_draft or existing or {} %}
+  <form class="review-editor" method="post" data-review-form
+        action="{% if existing %}/reviews/{{ existing.id }}/edit{% else %}/places/{{ place.id }}/reviews{% endif %}#reviews">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    {% if review_error %}<p class="review-error" role="alert">{{ review_error }}</p>{% endif %}
+    <fieldset class="review-rating">
+      <legend>별점 <span>필수</span></legend>
+      <div class="review-choices">
+        {% for n in range(1,6) %}
+          <label><input type="radio" name="rating" value="{{ n }}" aria-label="{{ n }}점" required
+            {% if draft.rating|default(0)|int == n %}checked{% endif %}><span aria-hidden="true"></span></label>
+        {% endfor %}
+      </div>
+    </fieldset>
+    <label>리뷰 내용
+      <textarea name="content" rows="4" required minlength="2" maxlength="1000"
+                placeholder="{{ review_subject }} 어땠나요? 다른 사람에게 알려주세요.">{{ draft.content or '' }}</textarea>
+    </label>
+    {% if menu_example %}
+      <label>추천 메뉴 <span>(선택)</span>
+        <input type="text" name="recommended_menu" maxlength="100" value="{{ draft.recommended_menu or '' }}"
+               placeholder="예: {{ menu_example }}">
+      </label>
+    {% endif %}
+    <div class="review-submit"><small>{{ '현재 숨김 상태입니다.' if existing and existing.status == 'hidden' else '닉네임과 함께 공개됩니다.' }}</small>
+      <button class="primary-inline" type="submit" data-pending="{{ '저장 중...' if existing else '등록 중...' }}">{{ '수정 저장' if existing else '리뷰 등록' }}</button>
+    </div>
+  </form>
+{% endmacro %}
+
+<section class="visitor-reviews" id="reviews" aria-labelledby="reviews-title">
+  <header class="review-heading">
+    <h2 id="reviews-title">방문자 리뷰</h2>
+    {% if review_count %}
+      <p class="review-average">{{ stars(review_average) }} <strong>{{ '%.1f'|format(review_average) }}</strong> · 리뷰 {{ review_count }}개</p>
+    {% endif %}
+  </header>
+  {% for item in flashes if item.category=='review' %}<p role="status" class="flash success">{{ item.message }}</p>{% endfor %}
+  <div class="review-compose form-card">
+    {% if not member %}
+      <div class="review-prompt">
+        <div><h3>리뷰를 남기고 싶으신가요?</h3><p>로그인하면 직접 경험을 공유할 수 있어요.</p></div>
+        <a class="primary-inline" href="{{ review_login }}">로그인하고 리뷰 남기기</a>
+      </div>
+    {% elif my_review %}
+      {% if my_review.status == 'hidden' %}<p>관리자가 숨긴 리뷰입니다. 수정한 뒤에도 숨김 상태가 유지됩니다.</p>
+      {% elif not flashes %}<p class="review-existing">이미 작성한 리뷰가 있습니다.</p>{% endif %}
+      <details class="review-edit" {% if review_error %}open{% endif %}>
+        <summary>내 리뷰 수정하기</summary>
+        {{ editor(my_review) }}
+      </details>
+      <form class="review-delete" method="post" action="/reviews/{{ my_review.id }}/delete#reviews" data-review-form>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button class="mini-btn danger" type="submit" data-pending="삭제 중...">내 리뷰 삭제</button>
+      </form>
+    {% else %}
+      <h3>리뷰 남기기</h3>
+      {{ editor(none) }}
+    {% endif %}
+  </div>
+  {% for review in reviews %}
+    <article class="review-entry">
+      <header><strong>{{ review.nickname }}</strong>{% if my_review and my_review.id==review.id %}<span class="badge">내 리뷰</span>{% endif %}{{ stars(review.rating) }}
+        <time datetime="{{ review.day }}">{{ review.day|replace('-','.') }}</time>
+      </header>
+      <p class="review-text">{{ review.content }}</p>
+      {% if menu_example and review.recommended_menu %}<p class="review-menu">추천 메뉴 · {{ review.recommended_menu }}</p>{% endif %}
+    </article>
+  {% else %}
+    <p class="review-empty">아직 등록된 리뷰가 없어요.<br>첫 경험을 공유해보세요.</p>
+  {% endfor %}
+  {% if reviews_pages > 1 %}
+    <nav class="row-actions" aria-label="방문자 리뷰 페이지">
+      {% if reviews_page > 1 %}<a class="mini-btn" href="?reviews_page={{ reviews_page-1 }}#reviews">이전</a>{% endif %}
+      <span>{{ reviews_page }} / {{ reviews_pages }}</span>
+      {% if reviews_page < reviews_pages %}<a class="mini-btn" href="?reviews_page={{ reviews_page+1 }}#reviews">다음</a>{% endif %}
+    </nav>
+  {% endif %}
+</section>

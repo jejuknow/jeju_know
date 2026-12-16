@@ -1,0 +1,38 @@
+{% extends 'admin/base.html' %}
+{% from 'admin/_ui.html' import badge, pager, post_button %}
+{% block admin_content %}
+  <p class="admin-page-description">등록 즉시 공개됩니다. 숨긴 리뷰는 방문자 목록과 평균 별점에서 제외됩니다.</p>
+  <nav class="admin-tabs" aria-label="리뷰 상태">
+    {% for value,label in [('', '전체'),('visible','공개'),('hidden','숨김')] %}
+      <a href="/admin/reviews{% if value %}?status={{ value }}{% endif %}" {% if selected_status==value %}aria-current="page"{% endif %}>{{ label }}</a>
+    {% endfor %}
+  </nav>
+  <section class="admin-panel">
+    <div class="admin-data-wrap">
+      <table class="admin-data-table">
+        <thead><tr><th>장소명</th><th>닉네임</th><th>별점</th><th>리뷰</th><th>추천 메뉴</th><th>작성일</th><th>상태</th><th>관리</th></tr></thead>
+        <tbody>
+          {% set back = request.url.path ~ ('?' ~ request.url.query if request.url.query else '') %}
+          {% for r in reviews %}
+            {% set visible = r.status=='visible' %}
+            {% set path = '/admin/reviews/' ~ r.id %}
+            <tr>
+              <td class="admin-cell-title" data-label="장소명">{{ r.name }}</td>
+              <td data-label="닉네임">{{ r.nickname }}</td><td data-label="별점">★ {{ r.rating }}</td>
+              <td data-label="리뷰"><details><summary>리뷰 보기 · {{ r.content|truncate(35,true) }}</summary>
+                <p class="place-paragraph">{{ r.content }}</p></details></td>
+              <td data-label="추천 메뉴">{{ r.recommended_menu or '—' }}</td>
+              <td data-label="작성일">{{ r.day }}</td>
+              <td data-label="상태">{{ badge('공개','success') if visible else badge('숨김') }}</td>
+              <td class="admin-cell-actions" data-label="관리"><div class="row-actions">
+                {{ post_button(path ~ ('/hide' if visible else '/show'), '숨김' if visible else '다시 공개', csrf_token, next=back) }}
+                {{ post_button(path ~ '/delete', '삭제', csrf_token, true, '리뷰를 삭제할까요?', next=back) }}
+              </div></td>
+            </tr>
+          {% else %}<tr><td colspan="8" class="admin-empty">표시할 리뷰가 없습니다.</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {{ pager(pagination) }}
+  </section>
+{% endblock %}

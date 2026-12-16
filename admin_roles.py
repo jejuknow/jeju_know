@@ -9,7 +9,7 @@ SUB = "sub_admin"
 ROLE_LABELS = {SUPER: "슈퍼관리자", SUB: "서브관리자"}
 # Only listed sections are delegated. New administrative features start super-only.
 EDITOR_SECTIONS = {"places", "community", "suggestions", "new", "picks", "issues", "news",
-                   "user-posts", "best", "ads", "inquiries", "analytics", "account", "logout"}
+                   "user-posts", "reviews", "best", "ads", "inquiries", "analytics", "account", "logout"}
 
 
 def migrate(database):

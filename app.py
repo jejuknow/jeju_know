@@ -50,6 +50,7 @@ from admin_ui import AdminUI, admin_context, admin_return, admin_save_response
 from admin_settings import read_settings, catalog
 from site_links import public_context as site_links_context, migrate as migrate_site_links
 from fixed_pick_migration import migrate as migrate_fixed_pick
+import place_reviews
 from admin_ui_migrations import backup_before_admin_ui, migrate_admin_ui
 from basic_place_info_migrations import backup_before_basic_place_info, migrate_basic_place_info
 from submission_migrations import backup_before_submission, migrate_submission
@@ -411,6 +412,7 @@ def create_app(test_config=None):
         migrate_operational_health(app.state.database)
         migrate_site_links(app.state.database)
         migrate_fixed_pick(app.state.database)
+        place_reviews.migrate(app.state.database)
 
     templates.env.globals.update(issue_time_options=TIME_OPTIONS, issue_time_mode=time_mode)
     init_db()
@@ -760,21 +762,27 @@ def create_app(test_config=None):
 
     @app.get("/place/{slug}", response_class=HTMLResponse)
     async def place_detail(request: Request, slug: str):
-        conn = connect_db()
-        row = conn.execute("SELECT * FROM places WHERE slug=? AND deleted_at IS NULL", (slug,)).fetchone()
-        if row and row["merged_into_id"]:
-            target = conn.execute("SELECT slug FROM places WHERE id=? AND published=1 AND COALESCE(is_example,0)=0 AND deleted_at IS NULL", (row["merged_into_id"],)).fetchone()
-            conn.close()
-            return RedirectResponse("/place/" + target["slug"], status_code=301) if target else HTMLResponse("장소를 찾을 수 없습니다.",status_code=404)
-        conn.close()
-        if not row or not row["published"] or row["is_example"]:
-            return HTMLResponse("장소를 찾을 수 없습니다.", status_code=404)
-        place = row_to_place(row, public=True)
+        return render_place_detail(request, slug)
+
+    def render_place_detail(request, slug, review_error=None, draft=None):
+        with closing(connect_db()) as conn:
+            conn.execute("BEGIN")
+            row = conn.execute("SELECT * FROM places WHERE slug=? AND deleted_at IS NULL", (slug,)).fetchone()
+            if row and row["merged_into_id"]:
+                target = conn.execute("SELECT slug FROM places WHERE id=? AND published=1 AND COALESCE(is_example,0)=0 AND deleted_at IS NULL", (row["merged_into_id"],)).fetchone()
+                return RedirectResponse("/place/" + target["slug"], status_code=301) if target else HTMLResponse("장소를 찾을 수 없습니다.",status_code=404)
+            if not row or not row["published"] or row["is_example"]:
+                return HTMLResponse("장소를 찾을 수 없습니다.", status_code=404)
+            place = row_to_place(row, public=True)
+            review_data = place_reviews.detail_context(conn, request, place)
         from urllib.parse import quote
         place['internal_map_url'] = '/map?place=' + quote(place['slug'], safe='')
         place['directions_url'] = (f"https://map.kakao.com/link/to/{quote(place['name'], safe='')},{place['latitude']},{place['longitude']}"
                                    if place['has_coordinates'] else place.get('map_url') or '')
-        return templates.TemplateResponse(request=request, name="place_detail.html", context={"place": place, "seo": place_metadata(place)})
+        return templates.TemplateResponse(request=request, name="place_detail.html",
+            context={"place": place, "seo": place_metadata(place), **review_data,
+                     "review_error": review_error, "review_draft": draft},
+            status_code=400 if review_error else 200, headers={"Cache-Control": "private, no-store"})
 
     @app.get('/sitemap.xml', include_in_schema=False)
     async def public_sitemap():
@@ -798,6 +806,8 @@ def create_app(test_config=None):
             # but never full detail records or image galleries. Lists are paginated.
             selected = rows if view == "map" else rows[(page-1)*limit:page*limit]
             places = [summary(row_to_place(row, public=True), map_view=view=="map") for row in selected]
+            if view == "map":
+                place_reviews.add_map_summaries(conn, places)
             return JSONResponse(places, headers={"Cache-Control": "no-store", "X-Total-Count": str(total)})
         finally:
             conn.close()
@@ -1490,6 +1500,7 @@ def create_app(test_config=None):
         with plan.transaction() as conn:
             related = conn.execute("SELECT (SELECT count(*) FROM place_pick_periods WHERE place_id=?) + (SELECT count(*) FROM place_correction_suggestions WHERE place_id=?) + (SELECT count(*) FROM best_collection_places WHERE place_id=?) + (SELECT count(*) FROM place_merge_log WHERE source_id=? OR target_id=?)", (place_id,place_id,place_id,place_id,place_id)).fetchone()[0]
             related += conn.execute('SELECT count(*) FROM restaurant_ranking_items WHERE place_id=?', (place_id,)).fetchone()[0]
+            related += conn.execute('SELECT count(*) FROM place_reviews WHERE place_id=?', (place_id,)).fetchone()[0]
             # Retain fixed picks just as we retain places with legacy recommendation history.
             if related or conn.execute("SELECT 1 FROM places WHERE id=? AND is_pick=1", (place_id,)).fetchone():
                 for owner in conn.execute("SELECT id FROM places WHERE id=? OR merged_into_id=?", (place_id,place_id)).fetchall():
@@ -1504,6 +1515,7 @@ def create_app(test_config=None):
 
     register_backups(app, templates, connect_db, require_csrf, flash, secret_key)
     register_admin_accounts(app, templates, connect_db, require_csrf, flash, secret_key)
+    place_reviews.register(app, templates, connect_db, require_csrf, flash, admin_guard, secret_key, render_place_detail)
     register_ad_routes(app, templates, connect_db, admin_guard, require_csrf, flash, image_store)
     register_contact_routes(app, templates, connect_db, admin_guard, require_csrf, flash, secret_key)
     register_member_routes(app, templates, connect_db, require_csrf, flash,

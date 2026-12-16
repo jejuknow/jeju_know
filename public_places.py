@@ -12,6 +12,7 @@ MAP_FIELDS = (
     'latitude', 'longitude', 'has_coordinates', 'image_url', 'emoji', 'one_line',
     'signature_menu', 'companions', 'is_pick', 'is_new', 'opening_label',
     'status_label', 'status_tone', 'source_type', 'verification_status', 'pick_note',
+    'review_count', 'review_average',
 )
 
 

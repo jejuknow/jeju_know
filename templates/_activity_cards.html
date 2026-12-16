@@ -7,10 +7,11 @@
 <article class="activity-entry" id="activity-{{ i.id }}">
   <div class="activity-entry-head"><div>
     <p class="issue-author">{% if tab=='places' %}{{ region_labels.get(i.region,i.region) }} · {{ i.category_label }}
+      {% elif tab=='reviews' %}★ {{ i.rating }}점 · {{ i.registered }}
       {% elif tab=='issues' %}{{ i.category|replace('•','·') }} · 등록 {{ i.registered }}
       {% elif tab=='suggestions' %}{{ i.field_label }} · 제안 {{ i.registered }}
       {% else %}{{ i.inquiry_type }} · {{ i.registered }}{% endif %}</p>
-    <h3>{% if tab=='inquiries' or (tab in ('places','issues') and i.visible) %}<a href="{{ i.href }}">{{ i.title }}</a>{% else %}{{ i.title }}{% endif %}</h3>
+    <h3>{% if tab in ('inquiries','reviews') or (tab in ('places','issues') and i.visible) %}<a href="{{ i.href }}">{{ i.title }}</a>{% else %}{{ i.title }}{% endif %}</h3>
   </div>{{ badges(i.labels) }}</div>
   {% if tab=='places' %}
     {% if i.auto_check_status %}<p class="member-help">최근 자동검사 · {{ i.auto_check_label }}{% if i.auto_check_reasons %} · {{ i.auto_check_reasons|join(' · ') }}{% endif %}</p>{% if not i.visible %}<p class="member-help">현재 비공개 상태입니다. 수정사항을 저장해도 자동으로 공개되지 않으며, JEJU_KNOW 확인 후 공개될 수 있습니다.</p>{% endif %}{% endif %}
@@ -20,6 +21,9 @@
       {% if i.can_edit %}<a class="mini-btn" href="/places/{{ i.id }}/edit">수정</a>
         <form method="post" action="/places/{{ i.id }}/delete" onsubmit="return confirm('내 장소를 공개 목록에서 삭제할까요?');"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="mini-btn danger">삭제</button></form>{% endif %}
     </div>{% endif %}
+  {% elif tab=='reviews' %}
+    <p class="activity-note">{{ i.content|truncate(100, true) }}</p>
+    <a class="mini-btn" href="{{ i.href }}">리뷰 보기</a>
   {% elif tab=='issues' %}
     <p class="member-help">행사 기간 · {{ i.date_label }}</p>
     {% if i.approval_status=='rejected' and i.rejection_reason %}<p class="activity-note">반려 사유 · {{ i.rejection_reason }}</p>{% endif %}
