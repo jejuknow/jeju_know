@@ -76,7 +76,8 @@ class PlaceReviewsTest(unittest.TestCase):
 
     def test_guest_empty_login_and_internal_destination(self):
         html = self.summary(0, None)
-        self.assertIn('아직 등록된 리뷰가 없어요.', html)
+        self.assertIn('아직 리뷰가 없어요.', html)
+        self.assertNotIn('class="review-average"', html)
         self.assertNotIn('0.0점', html)
         self.assertIn('로그인하고 리뷰 남기기', html)
         self.assertNotIn('name="rating"', html)
@@ -97,13 +98,20 @@ class PlaceReviewsTest(unittest.TestCase):
         result = self.send(self.member, self.create, user_id='2', status='hidden')
         self.assertEqual(result.headers['location'], self.detail+'#reviews')
         html = self.summary(1, 4.0)
-        for text in ('귤나무','향이 좋아요.','추천 메뉴 · 말차라떼','4.0','JEJU_KNOW PICK ★'):
+        for text in ('귤나무','향이 좋아요.','추천 메뉴 · <span>말차라떼</span>','4.0','JEJU_KNOW PICK ★'):
             self.assertIn(text, html)
-        self.assertNotIn('내 리뷰 수정하기', html)
+        self.assertNotIn('data-review-edit', html)
+        self.assertNotIn('class="review-delete"', html)
+        self.assertIn('리뷰가 등록됐어요.', self.member.get(self.detail).text)
         self.send(self.member, self.create, rating='2')
         own = self.member.get(self.detail).text
         self.assertIn('이미 작성한 리뷰가 있습니다.', own)
-        self.assertIn('내 리뷰 수정하기', own)
+        self.assertNotIn('내 리뷰 수정하기', own)
+        self.assertNotIn('내 리뷰 삭제', own)
+        self.assertIn('내가 남긴 리뷰', own)
+        self.assertIn('data-review-cancel', own)
+        self.assertIn('수정 완료', own)
+        self.assertEqual(own.count('향이 좋아요.'), 1)
         self.assertIn(self.detail+'#reviews', self.member.get('/account/reviews').text)
         self.assertNotIn('향이 좋아요.', self.other.get('/account/reviews').text)
         for path in ('/reviews/1/edit','/reviews/1/delete'):
@@ -116,6 +124,60 @@ class PlaceReviewsTest(unittest.TestCase):
         self.assertEqual(self.post(self.member, '/reviews/1/delete').status_code, 303)
         self.summary(0,None)
         self.assertEqual(before, self.rows('SELECT * FROM places'))
+
+    def test_owner_card_excluded_before_pagination_without_extra_review_queries(self):
+        self.send(self.member, self.create)
+        for n in range(10):
+            uid = self.execute("INSERT INTO users(username,nickname,password_hash) VALUES(?,?,'')",
+                               (f'visitor{n}', f'방문자{n}'))
+            self.execute("INSERT INTO place_reviews(user_id,place_id,rating,content) VALUES(?,1,5,?)",
+                         (uid,f'다른 리뷰 {n}번'))
+        queries = []
+        connect = sqlite3.connect
+        def trace(*args, **kwargs):
+            conn = connect(*args, **kwargs)
+            conn.set_trace_callback(lambda sql: queries.append(sql) if 'place_reviews' in sql.lower() else None)
+            return conn
+        with patch('sqlite3.connect', side_effect=trace):
+            page = self.member.get(self.detail)
+        self.assertEqual(len(queries), 3)
+        self.assertEqual(page.context['review_count'], 11)
+        self.assertEqual(page.context['review_average'], 4.9)
+        self.assertEqual(page.context['reviews_pages'], 1)
+        self.assertEqual(len(page.context['reviews']), 10)
+        self.assertEqual(page.text.count('향이 좋아요.'), 1)
+        self.assertEqual(page.text.count('data-review-edit'), 1)
+        self.assertLess(page.text.index('향이 좋아요.'),page.text.index('다른 리뷰 9번'))
+        self.assertNotIn('class="review-empty"', page.text)
+        self.assertEqual(self.visitor.get(self.detail).context['reviews_pages'], 2)
+        self.assertIn('향이 좋아요.', self.visitor.get(self.detail+'?reviews_page=2').text)
+        self.post(self.admin,'/admin/reviews/1/hide')
+        private = self.member.get(self.detail)
+        self.assertIn('관리자가 숨긴 리뷰', private.text)
+        self.assertEqual((private.context['review_count'],private.context['review_average']), (10,5.0))
+        self.assertNotIn('향이 좋아요.', self.other.get(self.detail).text)
+
+    def test_inline_edit_keeps_invalid_draft_separate_from_saved_card(self):
+        self.send(self.member,self.create)
+        page = self.member.get(self.detail)
+        self.assertIn('class="review-toast"',page.text)
+        self.assertIn('aria-live="polite"',page.text)
+        self.assertNotIn('class="flash success"',page.text)
+        self.assertNotIn('class="review-toast"',self.member.get(self.detail).text)
+        invalid = self.send(self.member,'/reviews/1/edit',content='짧',recommended_menu='<img onerror=bad>')
+        self.assertEqual(invalid.status_code,400)
+        self.assertIn('class="review-error" role="alert"',invalid.text)
+        self.assertNotIn('id="review-edit" hidden',invalid.text)
+        self.assertIn('향이 좋아요.',invalid.text)
+        self.assertIn('&lt;img onerror=bad&gt;',invalid.text)
+        self.assertIn('향이 좋아요.', self.visitor.get(self.detail).text)
+        self.send(self.member,'/reviews/1/edit',content='두 번째 방문')
+        self.assertIn('리뷰가 수정됐어요.',self.member.get(self.detail).text)
+        self.post(self.member,'/reviews/1/delete')
+        removed = self.member.get(self.detail).text
+        self.assertIn('리뷰가 삭제됐어요.',removed)
+        self.assertIn('리뷰 남기기',removed)
+        self.assertNotIn('data-review-edit',removed)
 
     def test_validation_category_and_escaping(self):
         self.assertEqual(self.member.post(self.create,data=self.values).status_code,400)

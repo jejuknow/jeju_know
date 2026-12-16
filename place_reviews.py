@@ -53,16 +53,20 @@ def detail_context(conn, request, place):
     pid = place["id"]
     summary = conn.execute(f"""SELECT {SUMMARY} FROM place_reviews
                                WHERE place_id=? AND status='visible'""", (pid,)).fetchone()
-    pages = max(1, (summary["review_count"] + PAGE_SIZE - 1) // PAGE_SIZE)
+    mine = conn.execute("""SELECT id,rating,content,recommended_menu,status,
+                           date(created_at,'+9 hours') AS day
+                           FROM place_reviews WHERE place_id=? AND user_id=?""", (pid, uid)).fetchone() if uid else None
+    # The author's card stays above the paginated list. Keep it in the public
+    # aggregate when visible, but exclude it before applying LIMIT/OFFSET.
+    other_count = summary["review_count"] - int(mine is not None and mine["status"] == "visible")
+    pages = max(1, (other_count + PAGE_SIZE - 1) // PAGE_SIZE)
     page = integer(request.query_params.get("reviews_page"), 1, 1, pages)
     rows = conn.execute(f"""SELECT r.id,r.content,r.rating,r.recommended_menu,{AUTHOR},
                             date(r.created_at,'+9 hours') AS day
                             FROM place_reviews r JOIN users u ON u.id=r.user_id
-                            WHERE r.place_id=? AND r.status='visible'
+                            WHERE r.place_id=? AND r.status='visible' AND r.id IS NOT ?
                             ORDER BY r.created_at DESC,r.id DESC LIMIT ? OFFSET ?""",
-                        (pid, PAGE_SIZE, (page - 1) * PAGE_SIZE)).fetchall()
-    mine = conn.execute("""SELECT id,rating,content,recommended_menu,status FROM place_reviews
-                           WHERE place_id=? AND user_id=?""", (pid, uid)).fetchone() if uid else None
+                        (pid, mine["id"] if mine else None, PAGE_SIZE, (page - 1) * PAGE_SIZE)).fetchall()
     category = place["category_slug"]
     return dict(summary, reviews=rows, my_review=mine, reviews_page=page, reviews_pages=pages,
                 review_subject={"food": "이 식당은", "cafe": "이 카페는"}.get(category, "이곳은"),
@@ -97,6 +101,7 @@ def register(app, templates, db, csrf, flash, guard, secret, render_detail):
         if not 0 < (review_id if review_id is not None else place_id) < 2**63:
             return HTMLResponse("장소 또는 리뷰를 찾을 수 없습니다.", 404)
         error = None
+        feedback = "review"
         with closing(db()) as conn, conn:
             conn.execute("BEGIN IMMEDIATE")
             if not conn.execute("SELECT 1 FROM users WHERE id=? AND status='active'", (uid,)).fetchone():
@@ -115,7 +120,7 @@ def register(app, templates, db, csrf, flash, guard, secret, render_detail):
                 return HTMLResponse("공개된 장소를 찾을 수 없습니다.", 404)
             if action == "delete":
                 conn.execute("DELETE FROM place_reviews WHERE id=? AND user_id=?", (review_id, uid))
-                message = "리뷰를 삭제했습니다."
+                message = "리뷰가 삭제됐어요."
             else:
                 try:
                     values = validate(form, place["category_slug"])
@@ -126,16 +131,18 @@ def register(app, templates, db, csrf, flash, guard, secret, render_detail):
                         inserted = conn.execute("""INSERT INTO place_reviews
                             (place_id,user_id,rating,content,recommended_menu) VALUES (?,?,?,?,?)
                             ON CONFLICT(place_id,user_id) DO NOTHING""", (place_id, uid, *values))
-                        message = "리뷰를 등록했습니다." if inserted.rowcount else "이미 작성한 리뷰가 있습니다."
+                        message = "리뷰가 등록됐어요."
+                        if not inserted.rowcount:
+                            message, feedback = "이미 작성한 리뷰가 있습니다.", "review-notice"
                     else:
                         # Author edits never undo an administrator's moderation.
                         conn.execute("""UPDATE place_reviews SET rating=?,content=?,recommended_menu=?,
                             updated_at=strftime('%Y-%m-%d %H:%M:%f','now') WHERE id=? AND user_id=?""",
                                      (*values, review_id, uid))
-                        message = "리뷰를 수정했습니다."
+                        message = "리뷰가 수정됐어요."
         if error:
             return render_detail(request, place["slug"], error, form)
-        flash(request, message, "review")
+        flash(request, message, feedback)
         return RedirectResponse("/place/" + quote(place["slug"], safe="") + "#reviews", 303)
 
     @app.post("/places/{place_id}/reviews")

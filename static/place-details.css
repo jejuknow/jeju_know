@@ -20,3 +20,36 @@
 @media(max-width:640px){.place-admin-section{padding:20px}.place-facts>div{grid-template-columns:76px minmax(0,1fr);gap:8px}.place-glance,.place-menu-grid{grid-template-columns:minmax(0,1fr)}.detail-media .place-gallery{grid-template-columns:repeat(2,minmax(0,1fr))}.place-glance dd,.place-menu-grid ul{font-size:14px;line-height:1.65}}
 
 .place-glance .place-hours{white-space:pre-line}
+
+/* With just a cover photo, the supporting information fits below both columns.
+   Keep the original stacked information alongside taller photo galleries. */
+@media (min-width:901px) {
+  .detail-shell:not(:has(.place-gallery)) .detail-content { display: contents; }
+  .detail-shell:not(:has(.place-gallery)) .detail-overview {
+    min-width: 0;
+    padding: 30px clamp(24px,3vw,40px) 8px;
+  }
+  .detail-overview .compact-place-meta { margin-top: 0; }
+  .detail-overview .detail-highlights {
+    display: grid;
+    grid-template-columns: auto minmax(0,1fr);
+    align-items: center;
+    gap: 10px 18px;
+    padding-block: 18px;
+  }
+  .detail-overview .detail-highlights :is(h2,.tag-row) { margin: 0; }
+  .detail-shell:not(:has(.place-gallery)) .detail-support {
+    grid-column: 1/-1;
+    display: grid;
+    grid-template-columns: minmax(0,.9fr) minmax(0,1.1fr);
+    align-items: start;
+    padding: 0 0 24px;
+    border-top: 1px solid var(--line);
+  }
+  .detail-support > * { min-width: 0; }
+  .detail-support > .detail-section { padding-inline: 0; }
+  .detail-shell:not(:has(.place-gallery)) .detail-support > * { margin: 0 clamp(24px,3vw,40px); }
+  .detail-shell:not(:has(.place-gallery)) .detail-support > section { border: 0; }
+  .detail-support :is(.legacy-place-info,.text-btn) { grid-column: 1/-1; }
+  .detail-shell:not(:has(.place-gallery)) .detail-support .public-share { align-self: center; }
+}
