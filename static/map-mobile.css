@@ -26,11 +26,6 @@
 @media(max-width:767px), (max-width:940px) and (max-height:500px){
  .map-body{height:100vh;height:100dvh;overflow-x:hidden;overflow-y:auto;--map-peek:calc(72px + env(safe-area-inset-bottom,0px))}
  .map-body .community-header{padding-top:env(safe-area-inset-top,0px)}
- .map-body .member-bar{display:none}
- .map-body .community-header .utility-account{border-top:1px solid var(--line);margin-top:6px;padding-top:6px;gap:20px}
- .map-body .utility-account form{margin:0}
- .map-body .utility-account button{background:none;border:none;padding:0;min-height:44px;color:inherit;font:inherit}
- .map-body .community-header .brand-symbol{width:44px}
  .map-body .map-mobile{display:inline-flex}
  .map-body .map-wide,.map-body [hidden]{display:none!important}
  .map-body>.map-workspace{display:grid;flex:1 0 auto;min-height:0;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(50vh,1fr) var(--map-peek);grid-template-rows:auto auto minmax(50dvh,1fr) var(--map-peek);grid-template-areas:'tools' 'categories' 'canvas' 'results'}
@@ -108,10 +103,6 @@
  .map-body [data-list-level="1"] .map-results,.map-body [data-list-level="2"] .map-results{grid-area:auto;position:absolute;bottom:0;left:0;right:0;height:50vh;height:50dvh;max-height:100%}
  .map-body [data-list-level="2"] .map-results{height:85vh;height:85dvh}
  .map-body [data-list-level="1"] .map-selected,.map-body [data-list-level="2"] .map-selected{visibility:hidden}
- .map-body .community-header .header-inner{height:56px;min-height:56px}
- .map-body .community-header .nav{display:none;position:absolute;top:100%;left:0;right:0;background:#fff;padding:18px 24px}
- .map-body .community-header .nav.is-open{display:flex;flex-direction:column}
- .map-body .community-header .nav-toggle{display:block;width:44px;height:44px}
 }
 @media(max-width:767px) and (max-height:700px){
  .map-body .map-canvas-panel:has(.map-selected:not([hidden])) #mapRadiusOptions{max-height:146px}
@@ -119,8 +110,6 @@
 @media(max-width:767px) and (max-height:650px){
  .map-body .map-selected{padding-block:6px}
  .map-body .map-selected-header{margin-bottom:4px}
- .map-body .community-header .header-inner{min-height:44px;height:44px;padding-block:0}
- .map-body .community-header .brand-symbol{width:38px}
  .map-body .map-tools{padding-block:0}
  .map-body .map-filter-panel>.map-filter-summary{padding-block:2px}
 }

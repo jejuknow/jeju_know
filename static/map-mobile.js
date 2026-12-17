@@ -22,9 +22,6 @@ window.mobileMapDiscovery = function (workspace) {
   movable($('.map-filter-summary'), $('.map-filter-panel'));
   movable($('#mapEditEmpty'), $('.map-sheet-bar'));
   movable(nearby, $('#mapGeoDock'));
-  const account = document.querySelector('.member-bar .utility-account');
-  const nav = document.getElementById('siteNav');
-  if (account && nav) movable(account, nav);
   for (const node of nearby.querySelectorAll('[data-near-toggle],label,[data-location-message]')) movable(node, $('#mapRadiusOptions'));
   nearby.querySelector('[data-locate]').setAttribute('aria-label','내 위치');
   clearRadius.onclick = () => {

@@ -73,7 +73,7 @@ class SiteLinksTest(unittest.TestCase):
         self.assertIn('/contact', self.nav(original,'footer-brand-links'))
         before_settings=self.rows('SELECT * FROM site_settings WHERE key<>?',(KEY,))
         self.assertEqual(self.update(1,url='https://www.instagram.com/updated/').status_code,303)
-        for css in ('utility-brand','mobile-brand-menu','footer-brand-links'):
+        for css in ('utility-brand','footer-brand-links'):
             nav=self.nav(self.visitor.get('/').text,css)
             self.assertIn('https://www.instagram.com/updated/',nav)
             self.assertIn('target="_blank" rel="noopener noreferrer"',nav)
@@ -99,6 +99,22 @@ class SiteLinksTest(unittest.TestCase):
         self.assertNotIn('class="utility-brand"',html); self.assertNotIn('class="footer-brand-links"',html)
         self.assertIn('href="/login"',html); self.assertIn('href="/signup"',html);self.assertIn('href="/privacy"',html)
         self.assertNotIn('링크가 없습니다',html)
+
+    def test_shared_account_menu_keeps_one_logout_form_and_csrf(self):
+        for path in ('/', '/map', '/new', '/best', '/news', '/find', '/account'):
+            page = self.member.get(path)
+            self.assertEqual(page.text.count('class="utility-account"'), 1, path)
+            self.assertEqual(page.text.count('class="utility-brand"'), 1, path)
+            self.assertNotIn('mobile-brand-menu', page.text)
+            account = self.nav(page.text, 'utility-account')
+            self.assertIn('href="/account"', account)
+            self.assertNotIn('href="/login"', account)
+            self.assertIn('<form method="post" action="/logout">', account)
+            self.assertIn('name="csrf_token" value="'+page.context['csrf_token']+'"', account)
+        admin = self.admin.get(PATH).text
+        self.assertNotIn('id="siteNav"', admin)
+        self.assertNotIn('class="member-bar"', admin)
+        self.assertNotIn('/static/site-nav.js', admin)
 
     def test_create_insert_reorder_contiguous_and_stale_write_guard(self):
         old=self.current()
@@ -168,8 +184,8 @@ class SiteLinksTest(unittest.TestCase):
         self.update(1,label='공통 링크 점검',url='https://www.instagram.com/new/')
         for url in routes:
             response=self.visitor.get(url); self.assertEqual(response.status_code,200,url)
-            for css in ('utility-brand','mobile-brand-menu'):
-                self.assertIn('공통 링크 점검',self.nav(response.text,css),url)
+            self.assertIn('공통 링크 점검',self.nav(response.text,'utility-brand'),url)
+            self.assertEqual(response.text.count('class="utility-brand"'),1,url)
             if url!='/map': self.assertIn('공통 링크 점검',self.nav(response.text,'footer-brand-links'))
             for pattern in (r'<title>.*?</title>',r'<meta (?:name="description"|property="og:[^"]+")[^>]*>',
                             r'<link rel="canonical"[^>]*>',r'<script type="application/ld\+json">.*?</script>'):

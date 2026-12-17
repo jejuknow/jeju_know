@@ -1,8 +1,7 @@
 .utility-brand, .utility-account, .footer-brand-links { display:flex; align-items:center; gap:16px }
 .utility-brand { padding-right:16px; border-right:1px solid var(--line); flex-wrap:wrap; max-width:100% }
-:is(.utility-brand,.mobile-brand-menu,.footer-brand-links) a { min-width:0; max-width:100%; white-space:normal; overflow-wrap:anywhere }
+:is(.utility-brand,.footer-brand-links) a { min-width:0; max-width:100%; white-space:normal; overflow-wrap:anywhere }
 .primary-nav { display:flex; align-items:center; gap:28px }
-.mobile-brand-menu { display:none }
 .brand-footer .footer-inner { align-items:center; flex-wrap:wrap }
 .brand-footer .footer-inner p { margin:6px 0 0 }
 .footer-actions { display:grid; justify-items:end; gap:6px }
@@ -46,13 +45,28 @@
 .inquiry-detail dt { font-weight:700 }
 .inquiry-detail dd { margin:0 }
 .inquiry-detail .admin-form { margin-top:24px }
-:is(.utility-brand,.mobile-brand-menu,.footer-actions,.community-invite,.contact-card) :is(a,button):focus-visible { outline:3px solid var(--brand); outline-offset:3px }
-@media(max-width:900px) {
-  .utility-brand { display:none }
-  .community-header .nav.is-open { align-items:stretch; gap:0 }
-  .primary-nav, .mobile-brand-menu { display:flex; flex-direction:column; gap:0; align-items:stretch }
-  .mobile-brand-menu { border-top:1px solid var(--line); margin-top:6px; padding-top:6px }
-  .community-header .nav nav a { display:flex; align-items:center; min-height:44px; padding:8px 0 }
+:is(.community-header,.utility-brand,.utility-account,.footer-actions,.community-invite,.contact-card) :is(a,button):focus-visible { outline:3px solid var(--brand); outline-offset:3px }
+@media(max-width:900px), (max-width:940px) and (max-height:500px) {
+  .community-header .nav-toggle { display:block; width:44px; height:44px; flex-shrink:0 }
+  .community-header .nav {
+    display:none; position:absolute; top:100%; left:0; right:0; z-index:50;
+    padding:16px 20px calc(16px + env(safe-area-inset-bottom,0px));
+    background:#fff; border-block:1px solid var(--line); box-shadow:0 8px 18px #1720330d;
+    overflow-y:auto; overscroll-behavior:contain; max-height:calc(100dvh - 120px)
+  }
+  .community-header .nav.is-open, .community-header .nav nav { display:flex; flex-direction:column; align-items:stretch; gap:0 }
+  .community-header .nav nav + nav { border-top:1px solid var(--line); margin-top:8px; padding-top:8px }
+  .community-header .utility-brand { border-right:0; padding-right:0; font-size:13px; flex-wrap:nowrap }
+  .community-header .utility-brand a { white-space:normal }
+  .community-header .utility-account form { margin:0 }
+  .community-header .utility-account button { background:none; border:0; color:#36415a; font:inherit; width:100% }
+  .community-header .nav nav :is(a,button) { display:flex; align-items:center; min-height:44px; padding:8px 0 }
+}
+@media(max-width:767px), (max-width:940px) and (max-height:500px) {
+  .member-bar { display:none }
+  .community-header .header-inner { height:55px; min-height:0; gap:12px }
+  .community-header .brand-symbol { width:44px }
+  .community-header .nav { max-height:calc(100vh - 56px); max-height:calc(100dvh - 56px - env(safe-area-inset-top,0px)) }
 }
 @media(max-width:700px) {
   .contact-form :is(input,textarea,select) { font-size:16px }
