@@ -1,0 +1,15 @@
+/* NEW and BEST lists only. Card grids and collection details keep their own spacing. */
+.section.compact-page{padding-top:48px}
+.compact-page .compact-page-hero{margin-bottom:24px}
+.compact-page-eyebrow{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+.compact-page-eyebrow .page-nav-icon{width:40px;height:40px;border-radius:10px;margin:0}
+.compact-page-eyebrow .kicker,.compact-page-hero h1{margin:0}
+.compact-page-hero .section-copy{margin:10px 0 0;max-width:800px}
+@media(max-width:1024px){
+  .section.compact-page{padding-top:40px}
+}
+@media(max-width:760px){
+  .section.compact-page{padding-top:24px}
+  .compact-page-eyebrow{gap:8px}
+  .compact-page-eyebrow .page-nav-icon{width:32px;height:32px}
+}

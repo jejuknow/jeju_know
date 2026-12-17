@@ -15,20 +15,23 @@ const local=base.includes('127.0.0.1');
   async function open(query=''){await p.goto(base+'/new'+query);await ready()}
   const bounds=selector=>p.locator(selector).first().boundingBox();
   await open();
-  for(const width of [320,360,375,390,430,768,1280,1440,1920]){
+  for(const width of [320,360,375,390,430,768,1024,1280,1440,1920]){
    await p.setViewportSize({width,height:900});
    assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),width,`overflow ${width}`);
    const mobile=width<=760,card=await bounds('.compact-place-card'),visual=await bounds('.compact-place-visual'),body=await bounds('.compact-place-body');
    assert.ok(card&&visual&&body,'fixture or production must have NEW places');
+   const icon=await bounds('.new-places .page-nav-icon'),kicker=await bounds('.new-places .kicker');
+   assert.ok(icon.x+icon.width<=kicker.x&&Math.abs(icon.y+icon.height/2-kicker.y-kicker.height/2)<1,'icon beside NEW');
+   const submit=await bounds('.new-submit'),tabs=await bounds('.new-tabs'),meta=await bounds('.new-results-head');
+   const summary=await bounds('#listSummary'),map=await bounds('#listMapLink');
+   assert.ok(summary.y<map.y+map.height&&map.y<summary.y+summary.height,'one result row');
+   assert.ok(summary.x+summary.width<=map.x,'result actions do not overlap');
+   assert.ok(meta.y>submit.y+submit.height&&card.y-meta.y-meta.height<=28,'compact results spacing');
    assert.equal(await p.locator('.compact-place-card').first().evaluate(n=>getComputedStyle(n).flexDirection),'column');
    if(mobile){
     assert.ok(Math.abs(visual.width/visual.height-16/9)<.01,`16:9 ${width}`);
     assert.ok(body.y>=visual.y+visual.height-1);
-    const summary=await bounds('#listSummary'),map=await bounds('#listMapLink');
-    assert.ok(summary.y<map.y+map.height&&map.y<summary.y+summary.height,'one result row');
-    assert.ok(summary.x+summary.width<=map.x,'result actions do not overlap');
-    const submit=await bounds('.new-submit'),copy=await bounds('.new-policy');
-    assert.ok(submit.y>=copy.y+copy.height+16,'CTA follows copy');
+    assert.ok(submit.y>=tabs.y+tabs.height,'CTA below filters');
     assert.ok(Math.abs(submit.width-card.width)<2,'full width CTA');
     const chips=await p.locator('.new-tabs button').evaluateAll(ns=>ns.map(n=>n.getBoundingClientRect().y));
     assert.equal(new Set(chips).size,1,'three filters on one line');
@@ -36,6 +39,7 @@ const local=base.includes('127.0.0.1');
     assert.equal(await p.locator('.compact-place-reason').first().evaluate(n=>getComputedStyle(n).webkitLineClamp),'2');
     assert.ok(await p.locator('.compact-place-card').first().locator('.tag').count()<=3);
    }else{
+    assert.ok(tabs.x+tabs.width<=submit.x&&Math.abs(tabs.y+tabs.height/2-submit.y-submit.height/2)<1,'CTA beside filters');
     assert.equal(Math.round(visual.height),128,'desktop photo height unchanged');
     const columns=await p.locator('#allPlaceGrid').evaluate(n=>getComputedStyle(n).gridTemplateColumns.split(' ').length);
     assert.equal(columns,width===768?3:5,'desktop grid unchanged');

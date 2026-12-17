@@ -4,12 +4,13 @@
 <link rel="stylesheet" href="/static/home.css?v=20261027-3d-icons">
 <link rel="stylesheet" href="/static/rankings.css?v=20261116">
 <link rel="stylesheet" href="/static/best.css?v=20261123-cover">
+{% if not collection %}<link rel="stylesheet" href="/static/compact-page-hero.css?v=20261217">{% endif %}
 {% endblock %}
 {% block body %}
-<main class="section wrap best-page">
-  <header class="best-intro">
-    {% if not collection %}{{ navigation_icon('best') }}{% endif %}
-    <p class="kicker">BEST · JEJU_KNOW COLLECTIONS</p>
+<main class="section wrap best-page{% if not collection %} compact-page{% endif %}">
+  <header class="best-intro{% if not collection %} compact-page-hero{% endif %}">
+    {% if collection %}<p class="kicker">BEST · JEJU_KNOW COLLECTIONS</p>
+    {% else %}<div class="compact-page-eyebrow">{{ navigation_icon('best', size=40) }}<p class="kicker">BEST · JEJU_KNOW COLLECTIONS</p></div>{% endif %}
     <h1>{{ collection.title if collection else '상황별 추천 모음' }}</h1>
     {% if not collection or collection.description %}<p class="section-copy">{{ collection.description if collection else 'JEJU_KNOW가 직접 구성한 주제별 장소 모음입니다.' }}</p>{% endif %}
     {% if collection %}

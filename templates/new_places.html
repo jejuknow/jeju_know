@@ -2,31 +2,32 @@
 {% block title %}NEW · 최근 새로 생긴 제주 카페와 맛집 | JEJU_KNOW{% endblock %}
 {% block head %}
 <link rel="stylesheet" href="/static/home.css?v=20261027-3d-icons">
-<link rel="stylesheet" href="/static/new-places.css?v=20261125">
+<link rel="stylesheet" href="/static/compact-page-hero.css?v=20261217">
+<link rel="stylesheet" href="/static/new-places.css?v=20261217">
 {% endblock %}
 {% block body %}
 {% set category_label = '카페' if selected_category=='cafe' else '맛집' if selected_category=='food' else '전체' %}
-<main class="section wrap new-places">
-  <header class="section-head new-intro">
-    <div>
-      <div class="new-heading-label">{{ navigation_icon('new') }}<p class="kicker">NEW</p></div>
-      <h1>최근 새로 생긴 제주 <span class="new-title-tail">카페와 맛집</span></h1>
-      <p class="section-copy new-desktop">최근 6개월 사이에 문을 연 곳과 새 소식으로 소개하는 장소를 찾아보세요. 사용자 등록 정보는 확인 상태를 함께 표시합니다.</p>
-      <p class="section-copy new-mobile">최근 6개월 사이 문을 연 제주 카페와 맛집을 모았습니다.</p>
-      <p class="new-policy new-mobile">사용자 등록 정보는 확인 상태를 함께 표시합니다.</p>
-    </div>
-    <a class="primary-inline new-submit" href="/map/register?source=new{% if selected_category %}&amp;category={{ selected_category }}{% endif %}">+ 신상 장소 알려주기</a>
+<main class="section wrap new-places compact-page">
+  <header class="compact-page-hero">
+    <div class="compact-page-eyebrow">{{ navigation_icon('new', size=40) }}<p class="kicker">NEW</p></div>
+    <h1>최근 새로 생긴 제주 <span class="new-title-tail">카페와 맛집</span></h1>
+    <p class="section-copy new-desktop">최근 6개월 사이에 문을 연 곳과 새 소식으로 소개하는 장소를 찾아보세요. 사용자 등록 정보는 확인 상태를 함께 표시합니다.</p>
+    <p class="section-copy new-mobile">최근 6개월 사이 문을 연 제주 카페와 맛집을 모았습니다.</p>
+    <p class="new-policy new-mobile">사용자 등록 정보는 확인 상태를 함께 표시합니다.</p>
   </header>
-  <form class="chips new-tabs" action="/new" method="get" aria-label="신상 장소 종류">
-    {% for value,label,icon in [('', '전체',''),('cafe','카페','cafe'),('food','맛집','restaurant')] %}
-    <button type="submit" name="category" value="{{ value }}" class="chip {{ 'is-selected' if selected_category==value }}" aria-pressed="{{ 'true' if selected_category==value else 'false' }}">
-      {% if icon %}<span class="new-mobile">{{ navigation_icon(icon,'icon-image--chip',24) }}</span><span class="new-desktop">신상 </span>{% endif %}{{ label }}
-    </button>
-    {% endfor %}
-  </form>
+  <div class="new-toolbar">
+    <form class="chips new-tabs" action="/new" method="get" aria-label="신상 장소 종류">
+      {% for value,label,icon in [('', '전체',''),('cafe','카페','cafe'),('food','맛집','restaurant')] %}
+      <button type="submit" name="category" value="{{ value }}" class="chip {{ 'is-selected' if selected_category==value }}" aria-pressed="{{ 'true' if selected_category==value else 'false' }}">
+        {% if icon %}<span class="new-mobile">{{ navigation_icon(icon,'icon-image--chip',24) }}</span><span class="new-desktop">신상 </span>{% endif %}{{ label }}
+      </button>
+      {% endfor %}
+    </form>
+    <a class="primary-inline new-submit" href="/map/register?source=new{% if selected_category %}&amp;category={{ selected_category }}{% endif %}">+ 신상 장소 알려주기</a>
+  </div>
   <div class="new-results-head">
     <p id="listSummary" class="section-copy" role="status" data-category-label="{{ category_label }}">{{ category_label }} · {{ initial_total }}곳</p>
-    <a id="listMapLink" class="text-btn" href="/map?new=current{% if selected_category %}&amp;category={{ selected_category }}{% endif %}"><span class="new-desktop">지도로 보기 →</span><span class="new-mobile">지도 보기 ↗</span></a>
+    <a id="listMapLink" class="text-btn" href="/map?new=current{% if selected_category %}&amp;category={{ selected_category }}{% endif %}">지도 보기 →</a>
   </div>
   <div id="allPlaceGrid" data-new="current" class="compact-place-grid">{% for p in initial_places %}{% include '_place_card.html' %}{% endfor %}</div>
   <div id="listEmpty" class="empty-state" {% if initial_total %}hidden{% endif %}>
