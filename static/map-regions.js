@@ -71,7 +71,7 @@
     const button=doc.createElement('button');button.type='button';button.className='map-region-pin';
     button.setAttribute('data-region',group.region??'');button.setAttribute('data-count',String(group.count));
     const label=doc.createElement('span');label.className='map-region-name';label.textContent=group.label;
-    const count=doc.createElement('span');count.className='map-region-count';count.textContent=`${group.count}곳`;
+    const count=doc.createElement('span');count.className='map-region-count';count.textContent=String(group.count);
     button.append(label,count);
     const title=`${group.label}, 장소 ${group.count}곳. 확대해서 보기`;
     button.setAttribute('aria-label',title);button.title=title;button.addEventListener('click',select);
@@ -79,19 +79,23 @@
   }
   // Layout labels in pixels, never change a region's geographic centroid.
   // At phone widths a few neighbouring regions need short leader lines.
-  function packRegions(items,bounds,obstacles=[]){
+  function packRegions(items,bounds,obstacles=[],edgesFirst=false){
     const placed=obstacles.map(item=>({...item,obstacle:true}));
-    for(const item of [...items].sort((a,b)=>a.x-b.x||a.y-b.y)){
-      let best;
+    // On narrow maps the outermost pills have the least room to move.
+    const edgeDistance=item=>Math.min(item.x,bounds.width-item.x);
+    const order=edgesFirst ? (a,b)=>edgeDistance(a)-edgeDistance(b) : (a,b)=>a.x-b.x||a.y-b.y;
+    for(const item of [...items].sort(order)){
+      let best, fallback;
       const candidates=[{dx:0,dy:0}];
       for(let r=8;r<=160;r+=8)for(let i=0;i<16;i++)candidates.push({dx:Math.cos(i*Math.PI/8)*r,dy:Math.sin(i*Math.PI/8)*r});
       for(const {dx,dy} of candidates){
         const x=Math.max(item.width/2+4,Math.min(bounds.width-item.width/2-4,item.x+dx));
         const y=Math.max(item.height/2+4,Math.min(bounds.height-item.height/2-4,item.y+dy));
         const next={...item,x,y};
+        if(edgesFirst && !fallback)fallback=next;
         if(!placed.some(p=>Math.abs(p.x-x)<(p.width+item.width)/2+4&&Math.abs(p.y-y)<(p.height+item.height)/2+4)){best=next;break;}
       }
-      placed.push(best||item);
+      placed.push(best||fallback||item);
     }
     return placed.filter(item=>!item.obstacle);
   }
@@ -115,7 +119,8 @@
     const obstacles=Array.from(controls,node=>{
       const r=node.getBoundingClientRect();return {x:r.x-box.x+r.width/2,y:r.y-box.y+r.height/2,width:r.width,height:r.height};
     }).filter(r=>r.width&&r.height&&r.x>=0&&r.x<=box.width&&r.y>=0&&r.y<=box.height);
-    for(const item of packRegions(items,box,obstacles)){
+    const compact=!photos&&canvas.hasAttribute('data-mobile');
+    for(const item of packRegions(items,box,obstacles,compact)){
       const origin=items.find(p=>p.node===item.node),dx=item.x-origin.x,dy=item.y-origin.anchorY;
       item.node.style.setProperty('--cluster-x',`${dx}px`);item.node.style.setProperty('--cluster-y',`${dy}px`);
       const line=item.node.querySelector('.map-region-line');

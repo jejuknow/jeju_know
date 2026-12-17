@@ -344,7 +344,17 @@
     }
   });
   const mobile = root.mobileMapDiscovery(workspace);
-  const quickFilters = root.MapQuickFilters.mount(document.getElementById('mapQuickFilters'),selectFilter);
+  const quickFilters = root.MapQuickFilters.mount(document.getElementById('mapQuickFilters'),selectFilter,removeFilter);
+  function removeFilter(item){
+    filters.removeFilter(state,item.key,item.value);
+    query.value=state.q;
+    renderDetails();
+    search();
+  }
+  function renderFilterRow(){
+    if(mobile.media.matches) quickFilters(state,taxonomy);
+    else filters.activeChips(document.getElementById('mapActiveFilters'),state,taxonomy,removeFilter);
+  }
   const regionLabel=value=>({'제주시':'제주시내','서귀포시':'서귀포시내'}[value]||value);
   function thumbnail(place) {
     const frame=element('div','map-thumb');
@@ -367,7 +377,6 @@
     focusSlot.hidden=state.category!=='cafe'||!taxonomy.cafe_focus?.length;
     if(!focusSlot.hidden) filters.chips(document.getElementById('mapFocus'),taxonomy.cafe_focus,state.focus);
     mobile.sections(state);
-    quickFilters(state,taxonomy);
     if(focusGroup && active.dataset.value!==undefined) {
       Array.from(focusGroup.querySelectorAll('[data-value]')).find(b=>b.dataset.value===active.dataset.value)?.focus({preventScroll:true});
     }
@@ -509,7 +518,7 @@
     if(historyMode&&url!==location.pathname+location.search)history[historyMode+'State'](null,'',url);
     document.getElementById('mapFindLink').href=filters.href('/find',state);
     document.getElementById('mapRegisterLink').href=filters.registrationHref(state);
-    filters.activeChips(document.getElementById('mapActiveFilters'),state,taxonomy,item=>{filters.removeFilter(state,item.key,item.value);query.value=state.q;renderDetails();search();});
+    renderFilterRow();
     updateFilterSummary();
     try {
       const response=await fetch('/api/places?'+params+'&view=map',{signal:pending.signal,headers:{Accept:'application/json'}});
@@ -528,11 +537,11 @@
   categoryNav.addEventListener('click',event=>{const button=event.target.closest('[data-category],[data-pick]');if(!button)return;if(button.dataset.pick)state.pick=state.pick?'':button.dataset.pick;else filters.select(state,'category',button.dataset.category||'');renderDetails();state.q=query.value.trim();search();});
   function updateFilterSummary(){
     const selected=filters.selectedFilters(state,taxonomy);
-    const extraCount=selected.filter(item=>!['category','cuisine','terms','q','pick'].includes(item.key)).length;
-    document.getElementById('mapOpenFilters').textContent='상세필터'+(extraCount?' · '+extraCount:'');
+    document.getElementById('mapSheetReset').hidden=!selected.length&&!locationState.active;
     document.getElementById('mapReset').classList.toggle('is-empty',!selected.length&&!locationState.active);
   }
   function selectFilter(key,value){
+    state.q=query.value.trim();
     if(key==='terms' && state.category==='food'){
       state.cuisine=filters.selectedCuisine(taxonomy,state);
       const allowed=filters.termsFor(taxonomy,'food',state.cuisine).map(t=>t.slug);
@@ -548,7 +557,7 @@
   document.getElementById('mapReset').addEventListener('click',()=>{locationState.resetRadius();mobile.updateLocation(locationState);Object.assign(state,filters.defaultState());query.value='';renderDetails();search();});
   addEventListener('popstate',()=>{const params=new URLSearchParams(location.search);focusedSlug=params.get('place')||'';Object.assign(state,filters.fromParams(params));query.value=state.q;renderDetails();search(false);});
   fitButton.addEventListener('click',()=>view?.fit());
-  mobile.media.addEventListener('change',()=>{updateNotice();});
+  mobile.media.addEventListener('change',()=>{renderFilterRow();updateNotice();});
   document.getElementById('mapFilterApply').addEventListener('click',()=>{if(searchFailed)search(false);});
   renderDetails();search(false);
   root.JejunoKakao.load(workspace.dataset.kakaoKey).then(maps=>{

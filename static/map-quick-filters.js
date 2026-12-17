@@ -3,49 +3,62 @@
   'use strict';
   const filters = typeof module !== 'undefined' && module.exports ? require('./place-search.js') : root.PlaceSearch;
   function model(state,taxonomy){
-    const cuisine=filters.selectedCuisine(taxonomy,state);
-    const major=filters.cuisinesFor(taxonomy).find(t=>t.slug===cuisine);
-    const option=(key,value,label,selected,back=false)=>({key,value,label,selected,back});
-    let options=[];
-    if(state.category==='food' && !major){
-      options=[option('cuisine','','전체 음식',!cuisine&&!state.terms.length),
-        ...filters.cuisinesFor(taxonomy).map(t=>option('cuisine',t.slug,t.name,t.slug===cuisine))];
-    }else{
-      const terms=filters.termsFor(taxonomy,state.category,cuisine);
-      if(major || terms.length){
-        if(major) options.push(option('cuisine','','← '+major.name,false,true));
-        options.push(option('terms','',state.category==='cafe'?'전체 카페':'전체',!state.terms.length));
-        options.push(...terms.map(t=>option('terms',t.slug,t.name,state.terms.includes(t.slug))));
+    // A legacy detail-only link may have an implicit parent. Display it without
+    // writing it back to the URL or changing the dataset used by the map.
+    const cuisine=state.category==='food'?filters.selectedCuisine(taxonomy,state):state.cuisine;
+    const selected=filters.selectedFilters({...state,cuisine},taxonomy);
+    if(!selected.length){
+      return [
+        {key:'category',value:'',label:'전체'},
+        ...taxonomy.categories.map(c=>({key:'category',value:c.slug,label:c.name})),
+        {key:'pick',value:'1',label:'PICK'}
+      ];
+    }
+    const options=selected.map(item=>({...item,remove:true,label:item.key==='pick'?'PICK':item.label}));
+    if(state.category==='food' && !cuisine && !state.terms.length){
+      for(const term of filters.cuisinesFor(taxonomy).slice(0,3)){
+        options.push({key:'cuisine',value:term.slug,label:term.name});
       }
     }
-    return {level:state.category+':'+(major?.slug||''),options};
+    return options;
   }
-  function mount(nav,onSelect){
-    let level;
+  function mount(nav,onSelect,onRemove){
     nav.addEventListener('click',event=>{
       const button=event.target.closest('button[data-key]');
-      if(button) onSelect(button.dataset.key,button.dataset.value);
+      if(!button)return;
+      if(button.hasAttribute('data-remove'))onRemove(button.dataset);
+      else onSelect(button.dataset.key,button.dataset.value);
     });
     return (state,taxonomy)=>{
-      const next=model(state,taxonomy), changed=level!==next.level;
       const active=nav.contains(document.activeElement)?document.activeElement:null;
-      const left=nav.scrollLeft;
+      const index=Array.from(nav.children).indexOf(active);
       nav.replaceChildren();
-      for(const item of next.options){
-        const button=document.createElement('button');button.type='button';
-        button.className='map-category'+(item.back?' map-quick-back':'')+(item.selected?' is-selected':'');
-        button.dataset.key=item.key;button.dataset.value=item.value;button.textContent=item.label;
-        if(item.back) button.setAttribute('aria-label',item.label.slice(2)+'에서 음식 대분류로 돌아가기');
-        else button.setAttribute('aria-pressed',String(item.selected));
+      for(const item of model(state,taxonomy)){
+        const button=document.createElement('button');
+        button.type='button';
+        button.className='map-category';
+        button.dataset.key=item.key;
+        button.dataset.value=item.value;
+        button.textContent=item.label;
+        if(item.remove){
+          button.dataset.remove='';
+          button.classList.add('is-selected');
+          button.setAttribute('aria-label',item.label+' 조건 제거');
+          button.append(' ×');
+        }else{
+          button.classList.toggle('is-selected',item.value==='');
+          button.setAttribute('aria-pressed',String(item.value===''));
+        }
         nav.append(button);
       }
-      nav.hidden=!next.options.length;
+      nav.hidden=false;
+      nav.scrollLeft=0;
       if(active){
-        const target=changed?nav.firstElementChild:Array.from(nav.children).find(b=>b.dataset.key===active.dataset.key&&b.dataset.value===active.dataset.value);
-        target?.focus({preventScroll:true});
+        const same=Array.from(nav.children).find(b=>b.dataset.key===active.dataset.key&&b.dataset.value===active.dataset.value);
+        const next=same||nav.children[Math.min(index,nav.children.length-1)];
+        next.focus({preventScroll:true});
+        next.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
       }
-      nav.scrollLeft=changed?0:left;
-      level=next.level;
     };
   }
   const api={model,mount};

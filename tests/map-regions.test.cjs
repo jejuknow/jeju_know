@@ -110,7 +110,7 @@ test('cluster exposes plain name and count with accessible keyboard button, neve
  let clicked=0;
  const pin=makeRegionPin({region:'stable_a',label:'<script>지역</script>',count:12},()=>clicked++,doc).children[1];
  assert.equal(pin.tag,'button');assert.equal(pin.type,'button');assert.equal(pin.children.length,2);
- assert.equal(pin.children[0].textContent,'<script>지역</script>');assert.equal(pin.children[1].textContent,'12곳');
+ assert.equal(pin.children[0].textContent,'<script>지역</script>');assert.equal(pin.children[1].textContent,'12');
  assert.equal(pin.attributes['data-count'],'12');assert.ok(pin.attributes['aria-label'].includes('장소 12곳'));
  assert.equal(pin.innerHTML,undefined);pin.click();assert.equal(clicked,1);
 });
@@ -122,5 +122,20 @@ test('nearby labels stay readable and inside a 320px map without changing geogra
  for(const p of packed){
   assert.ok(p.x-p.width/2>=0&&p.x+p.width/2<=320);
   for(const q of [...packed.filter(q=>q!==p),...controls])assert.ok(Math.abs(p.x-q.x)>=(p.width+q.width)/2+3.9||Math.abs(p.y-q.y)>=(p.height+q.height)/2+3.9);
+ }
+});
+test('compact island pills leave room for both coasts and the 5km control at 320px',()=>{
+ const items=[[145,139,91],[203,136],[152,244,94],[262,128],[40,214],[97,155],
+   [55,181],[80,242],[293,163],[54,246],[257,204],[218,229]]
+   .map(([x,y,width=62])=>({x,y,width,height:44}));
+ const controls=[[32,32],[84,32],[288,32],[288,84],[273,136,75]]
+   .map(([x,y,width=44])=>({x,y,width,height:44}));
+ const packed=packRegions(items,{width:320,height:358},controls,true);
+ assert.equal(packed.length,items.length);
+ for(const p of packed){
+   assert.ok(p.x>=p.width/2&&p.x+p.width/2<=320&&p.y>=22&&p.y+22<=358);
+   for(const q of [...controls,...packed]){
+     if(p!==q)assert.ok(Math.abs(p.x-q.x)>=(p.width+q.width)/2||Math.abs(p.y-q.y)>=44);
+   }
  }
 });
