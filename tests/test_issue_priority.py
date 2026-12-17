@@ -34,7 +34,7 @@ class IssuePriorityTest(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         return response.context["news_items"]
 
-    def test_priority_before_limit_visibility_authors_and_no_writes(self):
+    def test_home_priority_visibility_authors_and_no_writes(self):
         uid = self.rows("SELECT id FROM users WHERE username='member'")[0]["id"]
         # Deliberately register in reverse schedule priority with different categories/flags.
         self.issue("F", "2026-11-19", "2026-11-22", is_promoted=1, is_featured=1)
@@ -53,9 +53,10 @@ class IssuePriorityTest(unittest.TestCase):
         schema = self.rows("SELECT * FROM sqlite_master ORDER BY name")
         with patch("app.issue_now", return_value=self.instant):
             home = self.listing()
-            self.assertEqual([r["slug"] for r in home], list("ABCDE"))
-            self.assertEqual([r["schedule_key"] for r in home], ["ongoing"]*2 + ["upcoming"]*3)
-            self.assertEqual([r["date_badge"] for r in home], ["오늘까지", "진행중", "D-1", "D-2", "D-7"])
+            self.assertEqual([r["slug"] for r in home], list("ABCDEF"))
+            self.assertEqual([r["schedule_key"] for r in home], ["ongoing"]*2 + ["upcoming"]*4)
+            self.assertEqual([r["date_badge"] for r in home], ["오늘까지", "진행중", "D-1", "D-2", "D-7", "D-14"])
+            self.assertEqual(home[0]["author_name"], "member")
             self.assertEqual([r["slug"] for r in self.listing("/news")], list("ABCDEF"))
             self.assertEqual([r["slug"] for r in self.listing("/news", period="week", region="애월", q="일정", category="events", view="map")], list("ABCD"))
             self.assertEqual([r["slug"] for r in self.listing("/news", period="today")], list("AB"))

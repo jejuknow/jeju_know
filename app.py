@@ -504,7 +504,9 @@ def create_app(test_config=None):
         item = dict(row)
         item["author_label"] = "사용자 등록" if item.get("author_type") == "user" else "JEJU_KNOW 등록"
         item["author_name"] = "JEJU_KNOW"
-        if item.get("author_type") == "user":
+        if item.get("author_type") == "user" and "home_author" in item:
+            item["author_name"] = item["home_author"] or "탈퇴한 사용자"
+        elif item.get("author_type") == "user":
             conn = connect_db()
             author = conn.execute("SELECT nickname,status FROM users WHERE id=?", (item.get("author_id"),)).fetchone()
             conn.close()
@@ -524,6 +526,10 @@ def create_app(test_config=None):
         decorate_event(item, as_moment(day or community_today()).date())
         item["mappable"] = bool(item.get("show_on_map") and item.get("latitude") is not None
                                 and item.get("longitude") is not None)
+        if "home_poster" in item:
+            if item["home_poster"]:
+                item["image_url"] = "/uploads/" + item["home_poster"]
+            return item
         return image_store.decorate(item, "issues")
 
     def unique_slug(candidate, exclude_id=None):
@@ -747,17 +753,23 @@ def create_app(test_config=None):
 
     @app.get("/", response_class=HTMLResponse)
     async def home(request: Request):
-        conn = connect_db()
         moment = issue_now()
-        news_rows = highlights(conn, moment)
-        banners = active_banners(conn, community_today())
-        collections = [dict(r) for r in conn.execute("SELECT * FROM best_collections WHERE published=1 AND deleted_at IS NULL ORDER BY sort_order,id")]
-        initial = initial_places(conn, request.query_params, row_to_place, limit=5)
-        conn.close()
+        with closing(connect_db()) as conn:
+            settings = read_settings(conn)
+            news_rows = highlights(conn, moment) if settings["home_issue"] else []
+            banners = active_banners(conn, community_today())
+            collections = [dict(r) for r in conn.execute("SELECT * FROM best_collections WHERE published=1 AND deleted_at IS NULL ORDER BY sort_order,id")]
+            new_places = []
+            if settings["home_new"]:
+                new_places = initial_places(conn, {}, row_to_place, limit=5, new="current")["initial_places"]
+            initial = {"initial_places": [], "initial_total": 0}
+            if request.query_params:
+                initial = initial_places(conn, request.query_params, row_to_place, limit=5)
         return templates.TemplateResponse(
             request=request,
             name="index.html",
-            context={"news_items": [row_to_news(row, moment) for row in news_rows], "collections": collections, "banners": banners, **initial},
+            context={"news_items": [row_to_news(row, moment) for row in news_rows], "new_places": new_places,
+                     "collections": collections, "banners": banners, **initial},
         )
 
     @app.get("/place/{slug}", response_class=HTMLResponse)

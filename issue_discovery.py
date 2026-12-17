@@ -111,11 +111,14 @@ def schedule_order(moment):
             "datetime(created_at) DESC, id DESC", [stamp, stamp])
 
 
-def highlights(conn, moment, limit=5):
+def highlights(conn, moment):
     where, params = public_where(moment)
     order, order_params = schedule_order(moment)
-    return conn.execute(f"SELECT * FROM news_posts WHERE {where} ORDER BY {order} LIMIT ?",
-                        [*params, *order_params, limit]).fetchall()
+    # Home cards need only the poster and public author, not each event's gallery.
+    return conn.execute(f"""SELECT n.*,
+        (SELECT file_path FROM images WHERE issue_id=n.id AND sort_order=0) AS home_poster,
+        (SELECT nickname FROM users WHERE id=n.author_id AND status!='deleted') AS home_author
+        FROM news_posts n WHERE {where} ORDER BY {order}""", [*params, *order_params]).fetchall()
 
 
 def schedule(item, moment=None):

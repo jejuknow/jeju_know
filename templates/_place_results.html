@@ -1,4 +1,4 @@
-  <section class="section wrap" id="places">
+  <section class="section wrap" id="places"{% if request.url.path == '/' and not request.url.query %} hidden{% endif %}>
     <div class="section-head">
       <div><p class="kicker">SEARCH RESULT</p><h2>조건에 맞는 장소</h2><p id="resultSummary" class="section-copy" role="status">총 {{ initial_total }}곳</p></div>
       <button class="text-btn" id="resetBtn">필터 초기화</button>

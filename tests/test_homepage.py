@@ -32,7 +32,7 @@ class HomepageTest(unittest.TestCase):
         return self.client.get(path).context['csrf_token']
 
     def insert_news(self, slug, created='2026-10-01 00:00:00', promoted=0, published=1, featured=0, deleted=None):
-        return self.execute("INSERT INTO news_posts(slug,title,category,created_at,event_start,event_end,is_promoted,published,is_featured,deleted_at) VALUES (?,?,'지역소식',?,'2099-12-31','2099-12-31',?,?,?,?)", (slug,slug,created,promoted,published,featured,deleted))
+        return self.execute("INSERT INTO news_posts(slug,title,category,created_at,event_start,event_end,is_promoted,published,is_featured,deleted_at) VALUES (?,?,'행사•축제',?,'2099-12-31','2099-12-31',?,?,?,?)", (slug,slug,created,promoted,published,featured,deleted))
 
     def login_admin(self):
         self.execute("INSERT INTO admins(username,password_hash,role) VALUES (?,?,'super_admin')",('admin',hash_password('test-admin-password')))
@@ -46,8 +46,9 @@ class HomepageTest(unittest.TestCase):
         self.insert_news('hidden-promotion',promoted=1,published=0)
         self.insert_news('deleted-promotion',promoted=1,deleted='2026-10-08')
         page=self.client.get('/')
-        self.assertEqual([item['slug'] for item in page.context['news_items']],['normal-7','normal-6','normal-5','normal-4','normal-3'])
-        self.assertEqual(page.text.count('class="news-card '),5)
+        self.assertEqual([item['slug'] for item in page.context['news_items']],
+                         [f'normal-{n}' for n in range(7,1,-1)] + ['old-featured','promotion'])
+        self.assertEqual(page.text.count('class="news-card '),8)
         self.assertNotIn('hidden-promotion',page.text)
         self.assertNotIn('deleted-promotion',page.text)
         self.assertIn('홍보·제휴',self.client.get('/news/promotion').text)
@@ -80,23 +81,31 @@ class HomepageTest(unittest.TestCase):
         token=self.token('/signup')
         self.client.post('/signup',data={'csrf_token':token,'username':'member','nickname':'회원','password':'Member-secret-2026','password_confirm':'Member-secret-2026'})
         self.client.post('/login',data={'csrf_token':self.token('/login'),'username':'member','password':'Member-secret-2026'})
-        payload={'csrf_token':self.token('/issues/new'),'event_start':'2099-01-01','event_end':'2099-01-02','title':'회원 글','category':'지역소식','is_promoted':'1'}
+        payload={'csrf_token':self.token('/issues/new'),'event_start':'2099-01-01','event_end':'2099-01-02','title':'회원 글','category':'행사•축제','is_promoted':'1'}
         from test_images import picture
         payload.update(region='애월',summary='소개')
-        self.client.post('/issues/new',data=payload,files={'image_0':('p.png',picture(),'image/png')})
+        created=self.client.post('/issues/new',data=payload,files={'image_0':('p.png',picture(),'image/png')},follow_redirects=False)
+        self.assertEqual(created.status_code,303)
         self.assertFalse(self.client.get('/').context['news_items'])
         post=self.client.get('/account/issues').context['items'][0]
         self.assertFalse(post['is_promoted'])
         self.execute('UPDATE news_posts SET is_promoted=1 WHERE id=?',(post['id'],))
         payload.pop('is_promoted')
-        self.client.post(f"/issues/{post['id']}/edit",data=payload)
+        edited=self.client.post(f"/issues/{post['id']}/edit",data=payload,follow_redirects=False)
+        self.assertEqual(edited.status_code,303)
         self.assertTrue(self.client.get('/account/issues').context['items'][0]['is_promoted'])
         self.assertEqual(self.client.post(f"/admin/news/{post['id']}/edit",data=payload,follow_redirects=False).status_code,303)
 
     def test_home_structure_hero_links_and_optional_preferences(self):
         page=self.client.get('/')
-        positions=[page.text.index(f'id="{identifier}"') for identifier in ('finder','today','places','pick','collections')]
+        positions=[page.text.index(f'id="{identifier}"') for identifier in
+                   ('finder','places','new','today','pick','collections','community-title')]
         self.assertEqual(positions,sorted(positions))
+        self.assertNotIn('hero-find-cta',page.text)
+        self.assertEqual(page.text.count('class="hero-board-card '),4)
+        self.assertIn('id="places" hidden',page.text)
+        self.assertNotIn('id="places" hidden',self.client.get('/find').text)
+        self.assertNotIn('id="places" hidden',self.client.get('/?category=cafe').text)
         self.assertIn('<h1>제주노가 다시 <span>가고 싶은</span> <em>제주 기록</em></h1>',page.text)
         self.assertIn('<span>맛집·카페·행사부터 제주 소식까지.</span> <span>제주노의 추천과 함께 모은 장소 정보를 만나보세요.</span>',page.text)
         self.assertEqual(page.text.count('alt="제주노 JEJU_KNOW"'),2)
@@ -110,6 +119,38 @@ class HomepageTest(unittest.TestCase):
             self.assertIn('>EVENT</a>',html)
             self.assertIn('aria-controls="siteNav"',html)
         self.assertEqual(self.client.get('/map').status_code,200)
+
+    def test_event_track_threshold_and_poster(self):
+        for count in range(11):
+            if count:
+                issue = self.insert_news(f'event-{count}')
+                self.execute('INSERT INTO images(issue_id,file_path,width,height,byte_size,sort_order) VALUES(?,?,480,320,12,0)',
+                             (issue, f'issues/{count:032x}.webp'))
+            if count not in (0,1,3,5,6,10):
+                continue
+            with self.subTest(count=count):
+                html = self.client.get('/').text
+                self.assertEqual('제주 EVENT를 준비하고 있어요.' in html, count == 0)
+                self.assertEqual(html.count('class="news-card-link"'), count)
+                self.assertEqual(html.count('대표 포스터" loading="lazy"'), count)
+                self.assertEqual(html.count('src="/uploads/issues/'), count)
+                self.assertEqual('home-news-grid is-scrollable' in html, count > 5)
+                self.assertEqual('aria-label="이전 EVENT 보기"' in html, count > 5)
+                self.assertEqual('aria-label="다음 EVENT 보기"' in html, count > 5)
+
+    def test_new_preview_matches_new_page_and_ignores_find_conditions(self):
+        for i in range(8):
+            self.execute("""INSERT INTO places(slug,name,category_id,category,region,new_override,published)
+                            VALUES(?,?,(SELECT id FROM categories WHERE slug='cafe'),'카페','애월',?,?)""",
+                         (f'new-{i}',f'신상 {i}','hide' if i==6 else 'show',i!=7))
+        listing = self.client.get('/new').context['initial_places']
+        self.assertEqual(len(listing),6)
+        page = self.client.get('/?category=food')
+        self.assertFalse(page.context['initial_places'])
+        self.assertEqual([p['slug'] for p in page.context['new_places']],[p['slug'] for p in listing[:5]])
+        self.assertNotIn('신상 7',page.text)
+        self.execute("INSERT OR REPLACE INTO site_settings(key,value) VALUES('home_new','false')")
+        self.assertNotIn('id="new"',self.client.get('/').text)
 
 
 class HomepageMigrationTest(unittest.TestCase):

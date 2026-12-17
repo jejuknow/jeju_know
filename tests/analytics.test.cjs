@@ -17,6 +17,7 @@ test('search dedupes double click and multi-select values without leaking keywor
 test('FIND instrumentation is on successful results only, not on initial/history render',()=>{
   const source=fs.readFileSync(require.resolve('../static/app.js'),'utf8');
   assert.ok(source.indexOf('if(track)window.JejuAnalytics?.search')>source.indexOf('const places=await response.json()'));
-  assert.ok(source.includes('await renderResults(false,false,false)'));
-  assert.ok(source.includes('buildFilters();renderResults(false,false,false)'));
+  assert.ok(source.includes('await restoreResults()'));
+  assert.ok(source.includes("addEventListener('popstate',()=>{if(taxonomy)restoreResults();})"));
+  assert.ok(source.includes('return renderResults(false,false,false)'));
 });

@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_home_banner.html" import banner %}
-{% block head %}<link rel="stylesheet" href="/static/home.css?v=20261214-brand">{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/home.css?v=20261217-discovery">{% endblock %}
 {% from '_user_status.html' import schedule_badge %}
 {% block body %}
 <main id="top">
@@ -37,31 +37,47 @@
             <strong>베스트</strong><p>상황별로 골라본 추천 모음</p><small>데이트 · 부모님 · 혼자 →</small>
           </a>{% endif %}
         </nav>
-        <aside class="hero-find-cta" aria-label="FIND 안내">
-          <div><strong>어디 갈지 고민된다면?</strong><p>지역·카테고리·동행에 맞춰<br>나에게 맞는 장소를 찾아보세요.</p></div>
-          <a href="/find">FIND에서 찾아보기 →</a>
-        </aside>
       </div>
     </div>
   </section>
 
+  {% include '_finder.html' %}
+  {% include '_place_results.html' %}
+
   {% if banners.get('HOME-01') %}<aside class="wrap sponsor-inline" aria-label="홈 {{ banners['HOME-01'].label }}">
     {{ banner(banners['HOME-01']) }}
   </aside>{% endif %}
-  {% include '_finder.html' %}
+  {% if site_settings.home_new %}<section class="section wrap home-new" id="new" aria-labelledby="newTitle">
+    <div class="section-head editorial-section-head">
+      <div><p class="kicker">NEW</p><h2 id="newTitle">새로 생긴 제주 장소</h2></div>
+      <a class="text-btn" href="/new">NEW 전체보기 →</a>
+    </div>
+    {% if new_places %}
+    <div class="compact-place-grid home-new-grid">
+      {% for p in new_places %}{% include '_place_card.html' %}{% endfor %}
+    </div>
+    {% else %}<p class="section-copy">새로 문을 연 제주 장소를 준비하고 있어요.</p>{% endif %}
+  </section>{% endif %}
 
   {% if site_settings.home_issue %}<section class="section wrap news-home" id="today">
+    {% set scrollable = news_items|length > 5 %}
     <div class="section-head editorial-section-head">
       <div class="news-home-intro"><p class="kicker">JEJU_KNOW EVENT</p><h2>제주 EVENT</h2><p class="section-copy">행사·팝업부터 공연과 체험, 혜택·할인까지 모았습니다.</p></div>
       <a class="text-btn news-home-more" href="{{ url_for('news_list') }}" aria-label="제주 EVENT 전체보기"><span class="news-home-more-prefix">제주 EVENT </span>전체보기 →</a>
+      {% if scrollable %}
+      <div class="event-controls" hidden>
+        <button type="button" aria-label="이전 EVENT 보기" aria-controls="homeEvents" disabled>‹</button>
+        <button type="button" aria-label="다음 EVENT 보기" aria-controls="homeEvents">›</button>
+      </div>
+      {% endif %}
     </div>
     {% if news_items %}
-    <div class="news-grid home-news-grid">
+    <div class="news-grid home-news-grid{% if scrollable %} is-scrollable{% endif %}" id="homeEvents" role="group" aria-label="제주 EVENT 목록">
       {% for item in news_items %}
       <article class="news-card {% if item.is_promoted %}promoted{% endif %}">
-        <a href="{{ url_for('news_detail', slug=item.slug) }}" class="news-card-link">
+        <a href="{{ url_for('news_detail', slug=item.slug) }}" class="news-card-link" draggable="false">
           <div class="news-thumb {% if item.image_url %}has-image{% endif %}">
-            {% if item.image_url %}<img src="{{ item.image_url }}" alt="{{ item.title }} 대표 포스터" loading="lazy" width="480" height="320" style="width:100%;height:100%;object-fit:cover">{% else %}<span>{{ '🎪' if item.category == news_category_labels.events else '📰' }}</span>{% endif %}
+            {% if item.image_url %}<img src="{{ item.image_url }}" alt="{{ item.title }} 대표 포스터" loading="lazy" draggable="false" width="480" height="320" style="width:100%;height:100%;object-fit:cover">{% else %}<span>{{ '🎪' if item.category == news_category_labels.events else '📰' }}</span>{% endif %}
             <div class="news-overlay-badges">{{ schedule_badge(item) }}<span class="news-category">{{ item.category_label }}</span>{% if item.is_sponsored %}<span class="sponsor-badge">광고·협찬</span>{% elif item.is_promoted %}<span class="sponsor-badge">홍보·제휴</span>{% endif %}</div>
           </div>
           <div class="news-card-body">
@@ -77,8 +93,6 @@
     <div class="news-empty-public"><span>🗓️</span><div><strong>제주 EVENT를 준비하고 있어요.</strong><p>새로운 행사와 혜택을 곧 만나보세요.</p></div></div>
     {% endif %}
   </section>{% endif %}
-
-  {% include '_place_results.html' %}
 
   {% if site_settings.home_pick %}<section class="section soft" id="pick"><div class="wrap"><div class="section-head"><div><h2>JEJU_KNOW PICK</h2><p class="section-copy">제주노가 계속 추천하고 싶은 장소</p></div><a class="text-btn" href="/map?pick=1">지도에서 PICK 보기 →</a></div><div id="pickGrid" class="pick-grid"></div></div></section>{% endif %}
 
@@ -97,4 +111,4 @@
   </section>
 </main>
 {% endblock %}
-{% block scripts %}<script src="/static/place-search.js?v=20261215-fixed-pick"></script><script src="/static/home-cards.js?v=20261104-seo"></script><script src="/static/app.js?v=20261215-fixed-pick"></script>{% endblock %}
+{% block scripts %}<script src="/static/place-search.js?v=20261215-fixed-pick"></script><script src="/static/home-cards.js?v=20261104-seo"></script><script src="/static/app.js?v=20261217-discovery"></script><script src="/static/home-events.js?v=20261217-discovery"></script>{% endblock %}

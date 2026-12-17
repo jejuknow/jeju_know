@@ -2,6 +2,13 @@ const search=window.PlaceSearch, cards=window.HomeCards;
 const state=search.fromParams(new URLSearchParams(location.search));
 let taxonomy, requestId=0, pending;
 const $=id=>document.getElementById(id);
+const results=$('places');
+const isHome=!!results.closest('#top');
+function shouldShowResults(){
+  return !isHome || search.params(state).size > 0 || history.state?.findResults || location.hash==='#places';
+}
+// Marketing query strings alone should not reveal a large result section.
+if(!shouldShowResults())results.hidden=true;
 // Links must preserve the URL even while the initial API requests are pending.
 $('finderMapLink').href=search.href('/map',state);
 $('finderRegisterLink').href=search.registrationHref(state);
@@ -29,7 +36,10 @@ async function renderResults(scroll=false,updateUrl=true,track=true){
   pending?.abort();pending=new AbortController();const request=++requestId;
   const query=search.params(state), labels=search.labels(state,taxonomy);
   const url=search.href(location.pathname,state)+location.hash;
-  if(updateUrl&&url!==location.pathname+location.search+location.hash)history.pushState(null,'',url);
+  if(updateUrl && (url!==location.pathname+location.search+location.hash || results.hidden)){
+    history.pushState({findResults:true},'',url);
+  }
+  results.hidden=false;
   $('finderMapLink').href=search.href('/map',state);
   $('finderRegisterLink').href=search.registrationHref(state);
   search.activeChips($('resultFilters'),state,taxonomy,item=>{
@@ -53,7 +63,7 @@ async function renderResults(scroll=false,updateUrl=true,track=true){
     $('resultSummary').textContent=labels.length?`${labels.join(' · ')} 조건에 맞는 장소 ${total}곳을 찾았어요.`:`현재 공개된 장소 ${total}곳을 보여드리고 있어요.`;
     $('emptyConditions').textContent='현재 선택: '+(labels.join(' · ')||'전체');
     if(places.length<=2)loadSuggestions(query,request);
-    if(scroll)$('places').scrollIntoView({behavior:'smooth',block:'start'});
+    if(scroll)results.scrollIntoView({block:'start'});
   }catch(error){if(error.name!=='AbortError'&&request===requestId){$('placeGrid').replaceChildren();$('emptyState').hidden=true;$('resultError').hidden=false;$('resultSummary').textContent='검색을 완료하지 못했습니다.';}}
   finally{if(request===requestId){$('placeGrid').setAttribute('aria-busy','false');$('resultLoading').hidden=true;}}
 }
@@ -85,14 +95,25 @@ document.querySelector('.compact-finder').addEventListener('click',event=>{
 // Keep keywords received from MAP/shared URLs; FIND only edits the three filter groups.
 $('findBtn').addEventListener('click',()=>renderResults(true));
 $('retrySearch').addEventListener('click',()=>taxonomy?renderResults(false,true,false):boot());
-addEventListener('popstate',()=>{if(taxonomy){Object.assign(state,search.fromParams(new URLSearchParams(location.search)));buildFilters();renderResults(false,false,false);}});
+function restoreResults(){
+  Object.assign(state,search.fromParams(new URLSearchParams(location.search)));
+  buildFilters();
+  if(!shouldShowResults()){
+    pending?.abort();
+    requestId++;
+    results.hidden=true;
+    return;
+  }
+  return renderResults(false,false,false);
+}
+addEventListener('popstate',()=>{if(taxonomy)restoreResults();});
 $('resetBtn').addEventListener('click',()=>{if(!taxonomy)return;Object.assign(state,search.defaultState());buildFilters();renderResults();});
 document.querySelectorAll('[data-collection]').forEach(link=>link.addEventListener('click',event=>{
   if(!taxonomy)return;event.preventDefault();Object.assign(state,search.defaultState());
   if(link.dataset.collection==='parents')state.companions=['부모님'];
   if(link.dataset.collection==='soloCafe'){state.category='cafe';state.companions=['혼자'];}
   if(link.dataset.collection==='rain')state.condition='rain';
-  buildFilters();renderResults(true);
+  buildFilters();renderResults();
 }));
 async function boot(){
   try{
@@ -103,7 +124,7 @@ async function boot(){
       const picks=all.filter(p=>p.is_pick).slice(0,3);
       $('pickGrid').innerHTML=picks.length?picks.map(p=>cards.pickCard(p,(p.region_label||search.regionLabel(p.region)))).join(''):'<p>아직 공개된 JEJU_KNOW PICK이 없습니다.</p>';
     }).catch(()=>{$('pickGrid').textContent='PICK 정보를 불러오지 못했습니다.';});
-    buildFilters();await renderResults(false,false,false);$('findBtn').disabled=false;
-  }catch{$('resultError').hidden=false;$('resultLoading').hidden=true;$('resultSummary').textContent='장소 데이터를 불러오지 못했습니다.';}
+    await restoreResults();$('findBtn').disabled=false;
+  }catch{results.hidden=false;$('resultError').hidden=false;$('resultLoading').hidden=true;$('resultSummary').textContent='장소 데이터를 불러오지 못했습니다.';}
 }
 boot();
