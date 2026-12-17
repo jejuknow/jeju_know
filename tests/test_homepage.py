@@ -120,13 +120,13 @@ class HomepageTest(unittest.TestCase):
             self.assertIn('aria-controls="siteNav"',html)
         self.assertEqual(self.client.get('/map').status_code,200)
 
-    def test_event_track_threshold_and_poster(self):
+    def test_event_track_renders_controls_hidden_until_measured(self):
         for count in range(11):
             if count:
                 issue = self.insert_news(f'event-{count}')
                 self.execute('INSERT INTO images(issue_id,file_path,width,height,byte_size,sort_order) VALUES(?,?,480,320,12,0)',
                              (issue, f'issues/{count:032x}.webp'))
-            if count not in (0,1,3,5,6,10):
+            if count not in (0,1,4,5,6,10):
                 continue
             with self.subTest(count=count):
                 html = self.client.get('/').text
@@ -134,9 +134,28 @@ class HomepageTest(unittest.TestCase):
                 self.assertEqual(html.count('class="news-card-link"'), count)
                 self.assertEqual(html.count('대표 포스터" loading="lazy"'), count)
                 self.assertEqual(html.count('src="/uploads/issues/'), count)
-                self.assertEqual('home-news-grid is-scrollable' in html, count > 5)
-                self.assertEqual('aria-label="이전 EVENT 보기"' in html, count > 5)
-                self.assertEqual('aria-label="다음 EVENT 보기"' in html, count > 5)
+                self.assertNotIn('is-scrollable',html)
+                self.assertEqual('class="home-carousel-controls" hidden' in html, count > 0)
+                self.assertEqual('aria-label="이전 EVENT 보기" aria-controls="homeEvents"' in html, count > 0)
+                self.assertEqual('aria-label="다음 EVENT 보기" aria-controls="homeEvents"' in html, count > 0)
+
+    def test_new_carousel_renders_all_cards_and_actions_before_js(self):
+        for count in range(13):
+            if count:
+                self.execute("""INSERT INTO places(slug,name,category_id,category,region,new_override,published)
+                                VALUES(?,?,(SELECT id FROM categories WHERE slug='cafe'),'카페','애월','show',1)""",
+                             (f'cafe-{count}', f'신상 {count}'))
+            if count not in (0,1,3,5,8,12):
+                continue
+            with self.subTest(count=count):
+                html = self.client.get('/').text.split('id="new"',1)[1].split('</section>',1)[0]
+                self.assertIn('href="/new"',html)
+                self.assertEqual('새로 문을 연 제주 장소를 준비하고 있어요.' in html, count == 0)
+                self.assertEqual(html.count('href="/place/cafe-'),count)
+                self.assertEqual(html.count('href="/map?place=cafe-'),count)
+                self.assertEqual('class="home-carousel-controls" hidden' in html, count > 0)
+                self.assertEqual('aria-label="이전 NEW 장소 보기" aria-controls="homeNew"' in html, count > 0)
+                self.assertEqual('aria-label="다음 NEW 장소 보기" aria-controls="homeNew"' in html, count > 0)
 
     def test_new_preview_matches_new_page_and_ignores_find_conditions(self):
         for i in range(8):
@@ -147,7 +166,7 @@ class HomepageTest(unittest.TestCase):
         self.assertEqual(len(listing),6)
         page = self.client.get('/?category=food')
         self.assertFalse(page.context['initial_places'])
-        self.assertEqual([p['slug'] for p in page.context['new_places']],[p['slug'] for p in listing[:5]])
+        self.assertEqual([p['slug'] for p in page.context['new_places']],[p['slug'] for p in listing])
         self.assertNotIn('신상 7',page.text)
         self.execute("INSERT OR REPLACE INTO site_settings(key,value) VALUES('home_new','false')")
         self.assertNotIn('id="new"',self.client.get('/').text)

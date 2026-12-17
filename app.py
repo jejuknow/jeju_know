@@ -761,7 +761,7 @@ def create_app(test_config=None):
             collections = [dict(r) for r in conn.execute("SELECT * FROM best_collections WHERE published=1 AND deleted_at IS NULL ORDER BY sort_order,id")]
             new_places = []
             if settings["home_new"]:
-                new_places = initial_places(conn, {}, row_to_place, limit=5, new="current")["initial_places"]
+                new_places = initial_places(conn, {}, row_to_place, new="current")["initial_places"]
             initial = {"initial_places": [], "initial_total": 0}
             if request.query_params:
                 initial = initial_places(conn, request.query_params, row_to_place, limit=5)
