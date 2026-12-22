@@ -1,4 +1,36 @@
 """Allowlisted public transport data; database rows are never API contracts."""
+import re
+from urllib.parse import parse_qsl, urlencode, urlsplit
+
+
+def place_return_link(request):
+    """Keep detail and share URLs clean. Only replay public discovery filters."""
+    fallback = '/find', '장소 찾기'
+    try:
+        source = urlsplit(request.headers.get('referer', ''))
+    except ValueError:
+        return fallback
+    if (source.scheme, source.netloc) != (request.url.scheme, request.url.netloc):
+        return fallback
+
+    path = source.path
+    if re.fullmatch(r'/best(?:/(?:ranking/)?[a-zA-Z0-9_-]+)?', path):
+        return path, 'BEST로 돌아가기'
+    labels = {'/find': 'FIND 결과로', '/places': 'FIND 결과로',
+              '/map': '지도로 돌아가기', '/new': 'NEW로 돌아가기'}
+    allowed = {'category', 'cuisine', 'region', 'companion', 'detail', 'focus',
+               'q', 'condition', 'pick', 'new'}
+    if path == '/map':
+        allowed.add('place')
+    filters = [(k, v) for k, v in parse_qsl(source.query) if k in allowed]
+    if path == '/' and filters:  # The home finder uses the same query as /find.
+        path = '/find'
+    if path not in labels:
+        return fallback
+    query = '?' + urlencode(filters) if filters else ''
+    anchor = '#places' if path == '/find' else ''
+    return path + query + anchor, labels[path]
+
 
 # Templates need the full decorated model; JSON clients only need these summaries.
 CARD_FIELDS = (

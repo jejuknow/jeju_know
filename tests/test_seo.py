@@ -67,6 +67,42 @@ class SeoTest(unittest.TestCase):
             self.assertNotIn('aggregateRating', schemas[0])
             self.assertNotIn('priceRange', schemas[0])
 
+    def test_place_return_preserves_discovery_without_changing_share_or_seo(self):
+        path = '/place/' + self.place(name='탐색 경로 점검')['slug']
+        direct = self.visitor.get(path)
+        self.assertIn('href="/find">← 장소 찾기</a>', direct.text)
+        self.assertNotIn('← FIND에서 장소 찾기', direct.text)
+        filters = 'category=cafe&region=%EC%95%A0%EC%9B%94&detail=cafe-view&companion=solo'
+        for source, expected, label in [
+            ('/find?' + filters, '/find?' + filters + '#places', 'FIND 결과로'),
+            ('/?category=food', '/find?category=food#places', 'FIND 결과로'),
+            ('/places?q=abc', '/places?q=abc', 'FIND 결과로'),
+            ('/map?category=food&cuisine=a&detail=b&pick=1&q=x&register=1',
+             '/map?category=food&cuisine=a&detail=b&pick=1&q=x', '지도로 돌아가기'),
+            ('/new?category=cafe', '/new?category=cafe', 'NEW로 돌아가기'),
+            ('/best', '/best', 'BEST로 돌아가기'),
+            ('/best/parents', '/best/parents', 'BEST로 돌아가기'),
+            ('/best/ranking/food-1', '/best/ranking/food-1', 'BEST로 돌아가기'),
+        ]:
+            with self.subTest(source=source):
+                page = self.visitor.get(path, headers={'referer': 'http://testserver' + source})
+                self.assertIn(f'href="{expected}">← {label}</a>', unescape(page.text))
+                self.assertIn(f'data-url="{ORIGIN}{path}"', page.text)
+                self.assertEqual(page.context['seo'], direct.context['seo'])
+
+    def test_place_return_ignores_untrusted_destinations(self):
+        path = '/place/' + self.place(name='외부 주소 점검')['slug']
+        for source in ('', 'https://other.test/find', 'http://testserver.bad/map',
+                       'http://testserver@other.test/best', 'http://[invalid',
+                       'http://testserver//other.test', 'http://testserver/admin',
+                       'http://testserver/best/..', 'http://testserver/best/%2F%2Fother.test'):
+            with self.subTest(source=source):
+                page = self.visitor.get(path, headers={'referer': source},
+                                        params={'from': 'https://other.test', 'return_to': '//other.test'})
+                self.assertEqual(page.status_code, 200)
+                self.assertIn('href="/find">← 장소 찾기</a>', page.text)
+                self.assertIn(f'data-url="{ORIGIN}{path}"', page.text)
+
     def test_home_brand_and_social_metadata_before_javascript(self):
         home = self.visitor.get('/').text
         self.assertIn('<title>제주노 JEJU_KNOW | 제주 맛집·카페·가볼 곳·EVENT 추천</title>', home)

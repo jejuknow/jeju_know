@@ -1,12 +1,14 @@
 {% extends "base.html" %}
 {% block title %}{{ place.name }} | JEJU_KNOW{% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/place-details.css?v=20261216-review-layout">
+{% block head %}<link rel="stylesheet" href="/static/place-details.css?v=20261222-return">
 <link rel="stylesheet" href="/static/place-reviews.css?v=20261216-inline">{% endblock %}
 {% block body_class %}place-detail-body{% endblock %}
 {% block body %}
 <main class="detail-page wrap">
   {% with flashes=flashes|rejectattr('category','in',['review','review-notice'])|list %}{% include '_flashes.html' %}{% endwith %}
-  <a class="text-btn" href="/find">← FIND에서 장소 찾기</a>
+  <div class="place-detail-nav">
+    <a href="{{ return_link[0] }}">← {{ return_link[1] }}</a>
+  </div>
   <article class="detail-shell">
     <div class="detail-media">
       <div class="detail-visual {% if place.image_url %}uploaded-visual{% endif %}">{% if place.image_url %}<a href="{{ place.image_url }}" target="_blank" rel="noopener" aria-label="{{ place.name }} 대표사진 크게 보기"><img src="{{ place.image_url }}" alt="{{ place.name }}" width="960" height="720" fetchpriority="high"></a>{% else %}<span>{{ place.emoji }}</span>{% endif %}</div>
@@ -56,4 +58,5 @@
 </main>
 {% endblock %}
 {% block scripts %}<script src="/static/share.js?v=20261028" defer></script>
+<script src="/static/place-return.js?v=20261222" defer></script>
 <script src="/static/place-reviews.js?v=20261216-inline" defer></script>{% endblock %}

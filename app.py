@@ -777,6 +777,7 @@ def create_app(test_config=None):
         return render_place_detail(request, slug)
 
     def render_place_detail(request, slug, review_error=None, draft=None):
+        from public_places import place_return_link
         with closing(connect_db()) as conn:
             conn.execute("BEGIN")
             row = conn.execute("SELECT * FROM places WHERE slug=? AND deleted_at IS NULL", (slug,)).fetchone()
@@ -793,6 +794,7 @@ def create_app(test_config=None):
                                    if place['has_coordinates'] else place.get('map_url') or '')
         return templates.TemplateResponse(request=request, name="place_detail.html",
             context={"place": place, "seo": place_metadata(place), **review_data,
+                     "return_link": place_return_link(request),
                      "review_error": review_error, "review_draft": draft},
             status_code=400 if review_error else 200, headers={"Cache-Control": "private, no-store"})
 

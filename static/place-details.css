@@ -1,4 +1,19 @@
 /* Place details extend the existing type, colors, cards and image uploader. */
+.place-detail-body .detail-page { padding-top: clamp(8px, 2vw, 24px); }
+.place-detail-nav { display: flex; margin-bottom: 12px; }
+.place-detail-nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 6px 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: #59647a;
+  white-space: nowrap;
+}
+.place-detail-nav a:hover { color: var(--brand); }
+.place-detail-nav a:focus-visible { outline: 3px solid var(--brand); outline-offset: 3px; }
+
 .detail-shell{grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);align-items:start}
 .detail-media{min-width:0}.detail-media .detail-visual{min-height:0;aspect-ratio:4/5;width:100%}
 .detail-visual>a{display:block;width:100%;height:100%}.detail-media .place-gallery{padding:20px;margin:0}
