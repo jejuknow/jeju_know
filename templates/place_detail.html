@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}{{ place.name }} | JEJU_KNOW{% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/place-details.css?v=20261222-return">
+{% block head %}<link rel="stylesheet" href="/static/place-details.css?v=20261222-gallery">
 <link rel="stylesheet" href="/static/place-reviews.css?v=20261216-inline">{% endblock %}
 {% block body_class %}place-detail-body{% endblock %}
 {% block body %}
@@ -10,11 +10,7 @@
     <a href="{{ return_link[0] }}">← {{ return_link[1] }}</a>
   </div>
   <article class="detail-shell">
-    <div class="detail-media">
-      <div class="detail-visual {% if place.image_url %}uploaded-visual{% endif %}">{% if place.image_url %}<a href="{{ place.image_url }}" target="_blank" rel="noopener" aria-label="{{ place.name }} 대표사진 크게 보기"><img src="{{ place.image_url }}" alt="{{ place.name }}" width="960" height="720" fetchpriority="high"></a>{% else %}<span>{{ place.emoji }}</span>{% endif %}</div>
-      {% set gallery = (place.images|rejectattr('is_primary')|list) + place.merged_images %}
-      {% if gallery %}<section aria-label="추가사진" class="place-gallery">{% for image in gallery %}<figure><a href="{{ image.url }}" target="_blank" rel="noopener"><img src="{{ image.url }}" alt="{{ place.name }} 추가사진 {{ loop.index }}" width="320" height="240" loading="lazy"></a><figcaption>추가사진 {{ loop.index }}</figcaption></figure>{% endfor %}</section>{% endif %}
-    </div>
+    {% include '_place_gallery.html' %}
     <div class="detail-content">
       <div class="detail-overview">
       <p class="compact-place-meta">{{ region_labels.get(place.region,place.region) }} · {{ place.category }}{% if place.restaurant_label %} · {{ place.restaurant_label }}{% endif %}</p>
@@ -58,5 +54,6 @@
 </main>
 {% endblock %}
 {% block scripts %}<script src="/static/share.js?v=20261028" defer></script>
+<script src="/static/place-gallery.js?v=20261222" defer></script>
 <script src="/static/place-return.js?v=20261222" defer></script>
 <script src="/static/place-reviews.js?v=20261216-inline" defer></script>{% endblock %}

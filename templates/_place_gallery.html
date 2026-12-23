@@ -1,0 +1,50 @@
+{# ImageStore can also use the first merged photo as the cover. Show it once. #}
+{% set merged = place.merged_images|map(attribute='url')|list %}
+{% if merged and place.image_url == merged[0] and not place.legacy_image_url and not place.images|selectattr('is_primary')|list %}
+  {% set merged = merged[1:] %}
+{% endif %}
+{% set extras = place.images|rejectattr('is_primary')|map(attribute='url')|list %}
+{% set photos = ([place.image_url] if place.image_url else []) + extras + merged %}
+{% set total = photos|length %}
+{% macro controls() %}
+  {% if total > 1 %}
+    <button class="photo-arrow photo-prev" type="button" aria-label="이전 사진" disabled></button>
+    <button class="photo-arrow photo-next" type="button" aria-label="다음 사진"></button>
+    <span class="photo-count" aria-live="polite" aria-atomic="true">1 / {{ total }}</span>
+  {% endif %}
+{% endmacro %}
+{% if not photos %}
+  <div class="detail-media"><div class="detail-visual"><span>{{ place.emoji }}</span></div></div>
+{% else %}
+  <section class="detail-media" data-place-gallery aria-label="{{ place.name }} 사진">
+    <div class="detail-visual uploaded-visual">
+      <div class="photo-track">
+        {% for url in photos %}
+          {% set label = place.name ~ (' 대표사진' if loop.first else ' 추가사진 ' ~ loop.index0) %}
+          <a href="{{ url }}" aria-label="{{ label }} 크게 보기" draggable="false">
+            <img src="{{ url }}" alt="{{ label }}" width="960" height="720" draggable="false"
+                 {% if loop.first %}fetchpriority="high"{% else %}loading="lazy"{% endif %}>
+          </a>
+        {% endfor %}
+      </div>
+      {{ controls() }}
+    </div>
+    {% if total > 1 %}
+      <div class="photo-rail" role="group" aria-label="추가사진">
+        {% for url in photos[1:5] %}
+          {% set more = loop.index == 4 %}
+          <button type="button" aria-label="{{ '사진 ' ~ (total - 4) ~ '장 더 보기' if more else '추가사진 ' ~ loop.index ~ ' 보기' }}"
+                  {% if more %}aria-haspopup="dialog"{% else %}aria-pressed="false"{% endif %}>
+            <img src="{{ url }}" alt="" loading="lazy" draggable="false">
+            {% if more %}<span>+{{ total - 4 }}</span>{% endif %}
+          </button>
+        {% endfor %}
+      </div>
+    {% endif %}
+    <dialog class="photo-viewer" aria-modal="true" aria-label="{{ place.name }} 사진 크게 보기">
+      <button class="photo-close" type="button" autofocus aria-label="사진 닫기">×</button>
+      <div class="photo-track"></div>
+      {{ controls() }}
+    </dialog>
+  </section>
+{% endif %}

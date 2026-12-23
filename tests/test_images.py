@@ -107,18 +107,54 @@ class ImageUploadTest(unittest.TestCase):
         result = self.visitor.get('/api/places').json()[0]
         self.assertEqual(result['image_url'],'/uploads/'+images[0]['file_path'])
         self.assertTrue(result['is_pick'])
-        html = self.visitor.get('/place/'+place['slug']).text
-        self.assertIn('place-gallery',html)
-        for image in images:
-            self.assertIn('/uploads/'+image['file_path'],html)
+        detail = '/place/'+place['slug']
+        def gallery(client):
+            html = client.get(detail).text
+            self.assertIn('data-place-gallery', html)
+            track = html.split('class="photo-track">', 1)[1].split('</div>', 1)[0]
+            self.assertIn('fetchpriority="high"', track)
+            urls = re.findall(r'<img src="([^"]+)"', track)
+            self.assertEqual(track.count('loading="lazy"'), len(urls) - 1)
+            return urls
+
+        expected = ['/uploads/'+image['file_path'] for image in images]
+        self.assertEqual(gallery(self.visitor), expected)
+        self.assertIn('<span>+1</span>', self.visitor.get(detail).text)
         restarted = create_app(self.config)
         with TestClient(restarted) as client:
             self.assertEqual(client.get(result['image_url']).status_code,200)
-            self.assertEqual(len(client.get('/api/places').json()[0]['images']),5)
-        self.assertEqual(self.save_place(place_id=place['id'],remove_image_2='1',files=[self.file()]).status_code,303)
+            # The public list API only includes the cover. Check the detail itself.
+            self.assertEqual(gallery(client), expected)
+        self.assertEqual(self.save_place(place_id=place['id'], slug=place['slug'],
+                                         remove_image_2='1', files=[self.file()]).status_code,303)
         self.assertEqual([r['sort_order'] for r in self.rows('SELECT * FROM images ORDER BY sort_order')],[0,1,3,4])
         self.assertFalse(self.store.path(images[0]['file_path']).exists())
         self.assertFalse(self.store.path(images[2]['file_path']).exists())
+        self.assertEqual(gallery(self.visitor)[1:], [expected[i] for i in (1,3,4)])
+
+    def test_place_gallery_empty_single_and_merged_cover(self):
+        self.assertEqual(self.save_place(slug='photo-test').status_code, 303)
+        place = self.rows('SELECT * FROM places')[0]
+        detail = '/place/photo-test'
+        empty = self.visitor.get(detail).text
+        self.assertIn('☕', empty)
+        self.assertNotIn('data-place-gallery', empty)
+        self.assertEqual(self.save_place(place_id=place['id'], slug='photo-test', files=[self.file()]).status_code, 303)
+        single = self.visitor.get(detail).text
+        self.assertNotIn('photo-rail', single)
+        self.assertNotIn('photo-count', single)
+        self.assertIn('data-place-gallery', single)
+        self.assertEqual(self.save_place(place_id=place['id'], slug='photo-test', remove_image_0='1').status_code, 303)
+        self.assertNotIn('data-place-gallery', self.visitor.get(detail).text)
+        with closing(self.store.connect_db()) as conn, conn:
+            for i in (1, 2):
+                conn.execute("""INSERT INTO places(slug,name,region,category,merged_into_id,image_url)
+                                VALUES(?,?,'애월','카페',?,?)""",
+                             (f'old-{i}', f'이전 장소 {i}', place['id'], f'https://example.com/{i}.jpg'))
+        html = self.visitor.get(detail).text
+        self.assertIn('1 / 2', html)
+        self.assertEqual(re.findall(r'<a href="(https://example.com/\d.jpg)"', html),
+                         ['https://example.com/1.jpg', 'https://example.com/2.jpg'])
 
     def test_limits_and_invalid_uploads_do_not_create_content_or_files(self):
         cases = [self.file('evil.svg',b'<svg/>','image/svg+xml'),
