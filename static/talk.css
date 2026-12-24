@@ -17,6 +17,7 @@
   min-height:46px; border-radius:12px; font-size:16px; line-height:1.5; font-weight:500; box-sizing:border-box }
 .t-row,.t-filters,.t-query { display:flex; align-items:center; gap:8px; flex-wrap:wrap }
 .t-query { flex-wrap:nowrap }
+.t-search-field { min-width:0; flex:1; position:relative }
 .t-search,.t-form { display:grid; grid-template-columns:minmax(0,1fr); gap:16px; margin:16px 0 }
 .t-form { gap:20px }
 .t-form label { display:block; font-weight:700; font-size:14px }
@@ -35,12 +36,8 @@
 .t-write b { margin-right:4px; font-size:18px }
 .t-pill { display:inline-block; border-radius:8px; font-size:12px; line-height:1.6; font-weight:700; color:var(--brand-dark); background:var(--brand-soft); padding:4px 9px }
 .t-faq,.t-admin article { border-bottom:1px solid var(--line) }
-.t-faq summary,.t-admin summary,.t-note summary { padding:16px 0; font-weight:700; min-height:48px }
-.t-faq summary { display:flex; align-items:center; gap:12px; list-style:none }
-.t-faq summary::-webkit-details-marker { display:none }
-.t-faq summary::after { content:'＋'; margin-left:auto; color:var(--brand); font-size:20px }
-.t-faq[open] summary::after { content:'−' }
-.t-answer,.t-note,.t-empty,.t-hint { border-radius:14px; padding:16px; background:var(--soft); margin:0 0 16px }
+.t-admin summary,.t-note summary { padding:16px 0; font-weight:700; min-height:48px }
+.t-note,.t-empty,.t-hint { border-radius:14px; padding:16px; background:var(--soft); margin:0 0 16px }
 .t-note { padding:0 16px }
 .t-answer img { max-width:100%; border-radius:12px }
 .t-prose { white-space:pre-wrap; line-height:1.75; overflow-wrap:anywhere; margin:12px 0 18px }
@@ -63,8 +60,6 @@
   .t-heading p { font-size:14px }
   .t-tabs { top:var(--talk-top,56px); margin-bottom:16px }
   .t-tabs a { flex:1; font-size:14px }
-  .t-faq summary { align-items:flex-start; flex-direction:column; gap:6px; position:relative; padding-right:26px }
-  .t-faq summary::after { position:absolute; right:2px }
   .t-write { position:fixed; bottom:calc(20px + env(safe-area-inset-bottom)); right:16px; z-index:32; border-radius:30px; box-shadow:0 5px 18px #25399f36 }
   .t-write.small span { display:none }
   .t-write.small b { margin:0 }
@@ -176,3 +171,84 @@
 @media(max-width:960px) { .t-network { grid-template-columns:repeat(2,minmax(0,1fr)) } }
 @media(max-width:620px) { .t-network { grid-template-columns:minmax(0,1fr) } }
 @media(max-width:380px) { .t-pair { grid-template-columns:minmax(0,1fr) } }
+
+/* TALK 이용안내 */
+.talk .t-search-field:has(.faq-clear) input { padding-right:42px }
+.t-search-field:has(.faq-clear) input::-webkit-search-cancel-button { display:none }
+.faq-clear { position:absolute; right:0; top:50%; transform:translateY(-50%); border:0; padding:0; width:42px; height:44px; color:var(--muted); font-size:22px; background:transparent }
+.talk:has(.faq-list) { padding-bottom:48px }
+.faq-list { margin-top:28px }
+.faq-list h2 { font-size:20px; line-height:1.5; letter-spacing:-.035em; margin:0; padding-bottom:14px; border-bottom:2px solid var(--text) }
+.faq-list h2 span,.faq-letter { color:var(--brand); font-weight:800 }
+.t-faq { scroll-margin-top:calc(var(--talk-top,75px) + 64px) }
+.t-faq summary { display:flex; align-items:center; list-style:none; gap:12px; font-size:17px; line-height:1.55; padding:20px 6px; cursor:pointer }
+.t-faq summary::-webkit-details-marker { display:none }
+.t-faq summary strong { flex:1; min-width:0; font-weight:700; word-break:keep-all; overflow-wrap:anywhere }
+.faq-letter { min-width:1.4em; align-self:flex-start; text-align:center }
+.faq-pin { font-size:12px; font-weight:700; border-radius:6px; padding:3px 8px; color:var(--brand-dark); background:var(--brand-soft); white-space:nowrap }
+.faq-chevron { flex:none; width:10px; height:10px; margin:0 8px 5px; border:solid var(--muted); border-width:0 2px 2px 0; transform:rotate(45deg) }
+.t-faq[open] .faq-chevron { transform:translateY(4px) rotate(225deg); border-color:var(--brand) }
+.t-faq[open] summary { color:var(--brand-dark) }
+.t-answer { background:var(--soft); display:grid; grid-template-columns:auto minmax(0,1fr); gap:12px; margin:0 0 16px; border-radius:14px; padding:22px; font-size:16px; line-height:1.8; font-weight:400 }
+.faq-copy { font:inherit; white-space:pre-wrap; word-break:keep-all; overflow-wrap:anywhere }
+.t-answer .faq-copy a { padding:0; font-size:inherit; font-weight:600; text-decoration:underline; text-underline-offset:3px }
+.t-answer img { display:block; margin-top:16px; height:auto; max-height:520px; object-fit:contain }
+.t-faq mark { color:var(--brand-dark); background:#dce7ff; font-weight:700 }
+.faq-links { display:flex; gap:4px 12px; align-items:center; flex-wrap:wrap; margin-top:16px; padding-top:8px; border-top:1px solid var(--line); font-size:13px; color:var(--muted) }
+.faq-links [role=status] { margin-left:auto; color:var(--brand-dark) }
+.faq-links input { width:100% }
+.faq-contact { display:flex; align-items:center; justify-content:space-between; gap:16px; margin:40px 0 0; padding:24px 28px; border-radius:16px; background:var(--soft) }
+.faq-contact h2,.faq-empty h3 { font-size:18px; margin:0 }
+.faq-contact p,.faq-empty p { font-size:15px; line-height:1.7; color:var(--muted); margin:8px 0 0 }
+.faq-empty { text-align:center; padding:36px 0 12px }
+.faq-empty .secondary-btn { margin-top:18px }
+@media(prefers-reduced-motion:no-preference) {
+  .faq-chevron { transition:transform .18s ease }
+}
+@media(max-width:767px) {
+  .talk:has(.faq-list) { padding-bottom:calc(36px + env(safe-area-inset-bottom)) }
+  .faq-list { margin-top:18px }
+  .faq-list h2 { font-size:17px; padding-bottom:12px }
+  .t-faq summary { gap:7px; padding:17px 0; font-size:15px }
+  .faq-chevron { margin-inline:5px }
+  .faq-pin { font-size:11px; padding:2px 5px }
+  .t-answer { padding:15px; font-size:14px; line-height:1.75; gap:7px }
+  .faq-contact { margin-top:28px; padding:20px 16px; flex-direction:column; align-items:stretch; text-align:center }
+  .faq-contact h2,.faq-empty h3 { font-size:16px }
+  .faq-contact p,.faq-empty p { font-size:14px }
+}
+
+/* FAQ management */
+.faq-stats { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px }
+.faq-stats div { border-radius:12px; padding:15px 18px; background:var(--soft) }
+.faq-stats span,.faq-admin-title .t-row,.faq-order-help,#faq-bulk { font-size:13px; color:var(--muted) }
+.faq-stats strong { display:block; color:var(--brand-dark); font-size:24px; margin-top:4px }
+.faq-admin .faq-new summary { color:var(--brand-dark) }
+.faq-admin .t-filters { border-block:1px solid var(--line); padding:16px 0 }
+.faq-admin .t-filters input[type=search] { flex:1 1 180px }
+.faq-admin input[type=checkbox] { width:18px; height:18px; accent-color:var(--brand); vertical-align:middle }
+.faq-admin button:disabled { opacity:.5; cursor:default }
+.faq-admin-title strong { display:block; font-size:15px; line-height:1.55; margin-bottom:6px }
+.faq-admin-row { display:grid; grid-template-columns:22px minmax(0,1fr) auto; align-items:center; gap:10px }
+.faq-actions,.faq-actions form { gap:5px }
+.faq-actions .mini-btn { min-width:36px }
+.faq-admin .t-form { max-width:780px; padding:16px; border:1px solid var(--line); border-radius:14px }
+.faq-admin textarea { min-height:210px }
+.faq-review,.faq-error { color:#9b420b; font-weight:700 }
+.faq-admin article { scroll-margin-top:92px }
+#faq-preview { width:min(780px,94%); max-height:85dvh; border:0; padding:20px; border-radius:16px }
+#faq-preview::backdrop { background:rgb(20 29 57 / 45%) }
+#faq-preview form { margin-top:14px; text-align:right }
+@media(max-width:1100px) {
+  .faq-admin-row { grid-template-columns:22px minmax(0,1fr); align-items:start }
+  .faq-actions { grid-column:2 }
+  .faq-actions .mini-btn { min-height:40px }
+}
+@media(max-width:600px) {
+  .faq-stats { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .faq-stats div { padding:12px }
+  .faq-admin .t-form { padding:12px }
+  .faq-admin .t-form label { min-width:0; max-width:100% }
+  .faq-admin .t-filters > * { min-width:0 }
+  .faq-admin .t-filters input[type=search] { flex-basis:100% }
+}

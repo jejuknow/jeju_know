@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 from admin_roles import identity, SUPER
 from public_seo import absolute_image, summary, page_metadata
 from image_uploads import image_preview
-from . import posts, media, meetings
+from . import posts, media, meetings, faq as faq_data
 from .common import (Invalid, need, TABS, categories, text, number, uid, restriction, today,
                      KINDS, COSTS, REASONS, PHASES, allowed, owner, check_request, login, redirect)
 from .admin import register_admin
@@ -47,6 +47,8 @@ def notices(c, section):
 
 
 def register(app, templates, db, csrf, flash, secret, store, decorate, place_categories):
+    templates.env.filters["faq_text"] = faq_data.formatted
+
     def render(request, view, section, *, status=200, title="", description="", cover="", **context):
         seo = page_metadata(request, description or "제주 이야기를 나누고, 함께해요.")
         seo.update(title=(title or TABS.get(section, "나의 TALK")) + " | 제주노 JEJU_KNOW",
@@ -72,19 +74,17 @@ def register(app, templates, db, csrf, flash, secret, store, decorate, place_cat
     @app.get("/talk/faq")
     @app.get("/talk/faq/{question_id:int}")
     def faq(request: Request, question_id: int = 0):
-        params = request.query_params
-        q = text(params, "q", 100)
-        cat = params.get("category", "")
         with closing(db()) as c:
-            rows = c.execute("""SELECT f.*,k.name,(SELECT '/uploads/'||file_path FROM talk_photos
-                              WHERE faq_id=f.id) AS photo FROM talk_faqs f JOIN talk_categories k ON k.id=f.category_id
-                              WHERE f.published=1 AND (?='' OR f.category_id=?)
-                              AND (?=0 OR f.id=?) AND instr(lower(question||' '||answer),lower(?))
-                              ORDER BY pinned DESC,f.position,f.id""",
-                             (cat, cat, number(question_id, minimum=0), question_id, q)).fetchall()
+            q, tests, args = faq_data.filters(c, {} if question_id else request.query_params)
+            tests.append("f.published=1")
+            if question_id:
+                tests.append("f.id=?")
+                args.append(number(question_id))
+            rows = c.execute(f"SELECT {faq_data.FIELDS} {faq_data.SOURCE} WHERE " +
+                             " AND ".join(tests) + " ORDER BY " + faq_data.ORDER, args).fetchall()
             need(not question_id or rows, "공개된 질문을 찾을 수 없습니다.", status=404)
-            return render(request, "faq", "faq", title=rows[0]["question"] if question_id else "",
-                          description=rows[0]["answer"] if question_id else "",
+            return render(request, "faq", "faq", title=rows[0]["question"] if question_id else faq_data.TITLE,
+                          description=rows[0]["answer"] if question_id else faq_data.DESCRIPTION, query=q,
                           cover=rows[0]["photo"] if question_id else "",
                           questions=rows, selected=question_id, cats=categories(c, "faq"),
                           notices=notices(c, "faq"))

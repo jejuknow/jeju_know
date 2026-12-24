@@ -1,12 +1,14 @@
 {% extends 'admin/base.html' %}
 {% from 'admin/_ui.html' import pager %}
-{% block head %}{{ super() }}<link rel="stylesheet" href="/static/talk.css?v=1">{% endblock %}
+{% block head %}{{ super() }}<link rel="stylesheet" href="/static/talk.css?v=2">{% endblock %}
 {% macro csrf() %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endmacro %}
 {% set base='/admin/talk/'~section %}
 {% macro editor(r) %}
-<form class="t-form" action="{{ base }}" method="post" enctype="multipart/form-data">
+<form class="t-form" action="{{ base }}" method="post" enctype="multipart/form-data" {% if section=='faq' %}data-faq-editor{% endif %}>
   {{ csrf() }}<input type="hidden" name="id" value="{{ r.id or 0 }}">
   {% if section=='faq' %}
+    {% if r.seed_key %}<small>{{ r.seed_key }} · 최초 등록 {{ (r.created_at or '')[:10] }}</small>{% endif %}
+    {% if r.review_note and not r.published %}<div class="t-hint">공개 전 확인 · {{ r.review_note }}</div>{% endif %}
     <label>카테고리<select name="category_id" required>{% for k in cats if k.section=='faq' and (k.active or k.id==r.category_id) %}<option value="{{ k.id }}" {% if k.id==r.category_id %}selected{% endif %}>{{ k.name }}</option>{% endfor %}</select></label>
     <label>질문<input required name="question" maxlength="160" value="{{ r.question }}"></label>
     <label>답변<textarea required name="answer" maxlength="5000">{{ r.answer }}</textarea></label>
@@ -24,15 +26,28 @@
     <label>게시 시작일<input type="date" name="start_date" value="{{ r.start_date }}"></label>
     <label>게시 종료일<input type="date" name="end_date" value="{{ r.end_date }}"></label>
   {% endif %}
-  {% if section!='notices' %}<label>노출 순서<input type="number" min="0" max="9999" required name="position" value="{{ r.position|default(1) }}"></label>{% endif %}
+  {% if section=='faq' %}
+  <div class="t-row">
+    <label>노출 순서<input type="number" min="0" max="9999" required name="position" value="{{ r.position if r else stats.next_position }}"></label>
+    <label>상단 고정 순서<input type="number" min="0" max="9999" name="pin_position" value="{{ r.pin_position if r.pinned else stats.next_pin }}"></label>
+  </div>
+  {% elif section!='notices' %}<label>노출 순서<input type="number" min="0" max="9999" required name="position" value="{{ r.position|default(1) }}"></label>{% endif %}
   {% if section!='categories' %}<div class="t-row"><label><input name="published" type="checkbox" {% if r.published %}checked{% endif %}> 공개</label><label><input name="pinned" type="checkbox" {% if r.pinned %}checked{% endif %}> 상단 고정</label></div>{% endif %}
-  <button class="primary-inline">저장</button>
+  {% if section=='faq' %}
+  <div role="alert" class="faq-error" hidden></div>
+  <div class="t-row"><button class="primary-inline" type="submit">{{ '수정 저장' if r else '등록' }}</button>
+    <button class="secondary-btn" type="submit" name="action" value="preview">사용자 화면 미리보기</button>
+  </div>
+  {% else %}<button class="primary-inline">저장</button>{% endif %}
 </form>
 {% endmacro %}
 {% block admin_content %}
 <nav class="admin-tabs" aria-label="TALK 관리">{% for key,label in sections.items() %}<a href="/admin/talk/{{ key }}" {% if key==section %}aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}</nav>
+{% if section=='faq' %}
+  {% include 'admin/_talk_faq.html' %}
+{% else %}
 <section class="admin-panel t-admin">
-  {% set editable=section in ('categories','faq','notices') %}
+  {% set editable=section in ('categories','notices') %}
   {% if editable %}<details><summary>＋ {{ sections[section] }} 등록</summary>{{ editor({}) }}</details>{% endif %}
   <form class="t-filters" action="{{ base }}"><input type="search" name="q" maxlength="100" placeholder="검색어" aria-label="검색어" value="{{ f.get('q','') }}">
     {% if section in ('board','network') %}
@@ -48,7 +63,7 @@
   {% for r in rows %}
   <article>
     {% if editable %}
-    <details><summary>{{ tabs.get(r.section,'전체') if section!='faq' else r.name }} · {{ r.position|default('') }} {{ r.question or r.title or r.name }} · {{ '고정 · ' if r.pinned }}{{ '사용' if r.active else '비활성' if section=='categories' else '공개' if r.published else '비공개' }}</summary>
+    <details><summary>{{ tabs.get(r.section,'전체') }} · {{ r.position|default('') }} {{ r.title or r.name }} · {{ '고정 · ' if r.pinned }}{{ '사용' if r.active else '비활성' if section=='categories' else '공개' if r.published else '비공개' }}</summary>
       {{ editor(r) }}
       {% if section!='categories' %}<form method="post" action="{{ base }}" data-confirm="삭제할까요?">{{ csrf() }}<input type="hidden" name="id" value="{{ r.id }}"><button class="mini-btn danger" name="action" value="delete">삭제</button></form>{% endif %}
     </details>
@@ -87,4 +102,5 @@
   {% else %}<p>표시할 항목이 없습니다.</p>{% endfor %}
   {{ pager(pagination) }}
 </section>
+{% endif %}
 {% endblock %}

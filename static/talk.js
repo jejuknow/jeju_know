@@ -2,18 +2,31 @@
   const header = document.querySelector('.site-header');
   const main = document.querySelector('.talk');
   if (!main) return;
-  const size = () => main.style.setProperty('--talk-top', (header?.offsetHeight || 0) + 'px');
+  const faqList = main.querySelector('.faq-list');
+  const size = () => {
+    const height = header?.offsetHeight || 0;
+    const visible = faqList && height ? Math.max(0, Math.min(height, header.getBoundingClientRect().bottom)) : height;
+    if (main.style.getPropertyValue('--talk-top') !== visible + 'px') main.style.setProperty('--talk-top', visible + 'px');
+  };
   size();
+  if (faqList) addEventListener('scroll', size, {passive:true});
   if (header) new ResizeObserver(size).observe(header);
   document.querySelector('[data-back]')?.addEventListener('click', () => history.back());
   const search = main.querySelector('form.t-search:not([data-picker])');
   const chosen = search?.querySelector('input:checked')?.closest('label');
-  if (chosen && chosen.offsetLeft + chosen.offsetWidth > chosen.parentElement.clientWidth) {
-    chosen.parentElement.scrollLeft = chosen.offsetLeft - chosen.parentElement.clientWidth / 2;
+  function showSelected() {
+    if (!chosen) return;
+    const strip = chosen.parentElement;
+    if (chosen.offsetLeft < strip.scrollLeft || chosen.offsetLeft + chosen.offsetWidth > strip.scrollLeft + strip.clientWidth) {
+      strip.scrollTo({left:chosen.offsetLeft - (strip.clientWidth - chosen.offsetWidth) / 2,
+        behavior:faqList && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'instant'});
+    }
   }
+  showSelected();
+  if (faqList) document.fonts.ready.then(showSelected);
   search?.addEventListener('submit', () => {
     search.setAttribute('aria-busy','true');
-    search.querySelector('button').textContent='검색 중…';
+    search.querySelector('.t-query .primary-inline').textContent='검색 중…';
   });
   search?.addEventListener('change', e => {
     if (e.target.type !== 'search') search.requestSubmit();
@@ -109,7 +122,7 @@
     if (e.persisted && !feed) location.reload();
     if (search) {
       search.removeAttribute('aria-busy');
-      search.querySelector('button').textContent='검색';
+      search.querySelector('.t-query .primary-inline').textContent='검색';
     }
   });
 })();

@@ -3,15 +3,26 @@ import sqlite3
 from contextlib import closing
 
 from fastapi import Request
+from fastapi.responses import JSONResponse
 from admin_roles import require_admin, audit
 from admin_ui import page_rows
-from . import media
+from . import media, faq
+from .schema import reserve_faq_id
 from .posts import FIELDS, POSTS
 from .common import (TABS, need, text, number, day, link, category, save, redirect, today,
                      Invalid, PHASES)
 
 SECTIONS = dict(TABS, comments="댓글", reports="신고", users="회원 활동", categories="카테고리", notices="공지사항")
-FAQ_SELECT = """f.*,k.name,(SELECT '/uploads/'||file_path FROM talk_photos WHERE faq_id=f.id) photo"""
+
+
+def faq_values(c, row_id, form):
+    old = c.execute("SELECT category_id FROM talk_faqs WHERE id=?", (row_id,)).fetchone()
+    need(not row_id or old, "삭제된 질문입니다.", status=404)
+    position = number(form.get("position"), "position", 0, 9999)
+    return dict(category_id=category(c, "faq", form, old[0] if old else 0),
+                position=position, pin_position=number(form.get("pin_position") or position, "pin_position", 0, 9999),
+                published=int("published" in form), pinned=int("pinned" in form), link=link(form, "link"),
+                question=text(form, "question", 160, True), answer=text(form, "answer", 5000, True))
 
 
 def editorial(c, section, row_id, form, store, created, uploads):
@@ -19,6 +30,7 @@ def editorial(c, section, row_id, form, store, created, uploads):
     if form.get("action") == "delete":
         need(section != "categories" and row_id)
         if section == "faq":
+            need(c.execute("SELECT 1 FROM talk_faqs WHERE id=?", (row_id,)).fetchone(), status=404)
             c.execute("INSERT OR IGNORE INTO image_file_gc SELECT file_path FROM talk_photos WHERE faq_id=?", (row_id,))
             c.execute("DELETE FROM talk_photos WHERE faq_id=?", (row_id,))
         c.execute(f"DELETE FROM {table} WHERE id=?", (row_id,))
@@ -31,15 +43,18 @@ def editorial(c, section, row_id, form, store, created, uploads):
         need(not row_id or c.execute("SELECT 1 FROM talk_categories WHERE id=? AND section=?", (row_id, part)).fetchone())
         return save(c, table, dict(section=part, name=name, active=int("active" in form),
                                    position=number(form.get("position"), "position", 0, 9999)), row_id)
-    flags = dict(published=int("published" in form), pinned=int("pinned" in form))
     if section == "faq":
-        old = c.execute("SELECT category_id FROM talk_faqs WHERE id=?", (row_id,)).fetchone()
-        values = dict(**flags, category_id=category(c, "faq", form, old[0] if old else 0),
-                      position=number(form.get("position"), "position", 0, 9999), link=link(form, "link"),
-                      question=text(form, "question", 160, True), answer=text(form, "answer", 5000, True))
+        values = faq_values(c, row_id, form)
+        if not row_id:
+            c.create_function("faq_text", 1, faq.normalized)
+            need(not c.execute("SELECT 1 FROM talk_faqs WHERE faq_text(question)=?",
+                               (faq.normalized(values["question"]),)).fetchone(),
+                 "이미 등록된 질문입니다. 목록에서 기존 질문을 확인해주세요.", "question", 409)
+            values["id"] = reserve_faq_id(c)
         row_id = save(c, table, values, row_id)
         media.save_photos(c, store, created, form, uploads, "faq_id", row_id, 1)
         return row_id
+    flags = dict(published=int("published" in form), pinned=int("pinned" in form))
     start, end = day(form, "start_date"), day(form, "end_date")
     need(part in ("all", "board", "network") and (not end or end >= start), "게시 기간과 범위를 확인해주세요.")
     return save(c, table, dict(**flags, section=part, start_date=start, end_date=end,
@@ -57,9 +72,14 @@ def listing(c, request, section):
 
     order = "id DESC"
     if section == "faq":
-        fields, source = FAQ_SELECT, "FROM talk_faqs f JOIN talk_categories k ON k.id=f.category_id"
-        where("instr(lower(question||' '||answer),lower(?))", q)
-        order = "pinned DESC,f.position,f.id"
+        _, clauses, args = faq.filters(c, f)
+        fields = faq.FIELDS + ",r.seed_key,r.review_note,datetime(f.updated_at,'+9 hours') modified"
+        source = faq.SOURCE + " LEFT JOIN talk_faq_registry r ON r.id=f.id"
+        order = faq.ORDER
+        where("1=1")
+        for field in ("published","pinned"):
+            if f.get(field):
+                where("f."+field+"=?", number(f[field],field,0,1))
     elif section == "categories":
         fields, source, order = "*", "FROM talk_categories", "section,position,id"
         where("instr(lower(name),lower(?))", q)
@@ -156,9 +176,15 @@ def register_admin(app, templates, db, csrf, flash, store):
         with closing(db()) as c:
             rows, pagination = listing(c, request, section)
             cats = c.execute("SELECT * FROM talk_categories ORDER BY position,id").fetchall()
+            stats = None
+            if section == "faq":
+                stats = c.execute("""SELECT count(*) total,coalesce(sum(published),0) public,
+                    coalesce(sum(pinned),0) pinned,min(9999,coalesce(max(position),0)+1) next_position,
+                    min(9999,coalesce(max(pin_position) FILTER (WHERE pinned=1),0)+1) next_pin
+                    FROM talk_faqs""").fetchone()
             return templates.TemplateResponse(request=request, name="admin/talk.html",
                 context=dict(section=section, sections=SECTIONS, rows=rows, pagination=pagination,
-                             cats=cats, tabs=TABS, phases=PHASES, f=request.query_params))
+                             stats=stats, cats=cats, tabs=TABS, phases=PHASES, f=request.query_params))
 
     @app.post("/admin/talk/{section}")
     async def change(request: Request, section: str):
@@ -168,17 +194,38 @@ def register_admin(app, templates, db, csrf, flash, store):
         form = await request.form(max_files=1)
         need(csrf(request, form), "페이지를 새로고침해주세요.", status=403)
         row_id = number(form.get("id", 0), minimum=0)
-        uploads = await media.prepare(form, 1) if section == "faq" else []
         action = text(form, "action", 20) or "save"
+        if section == "faq" and action == "preview":
+            with closing(db()) as c:
+                values = faq_values(c, row_id, form)
+                name = c.execute("SELECT name FROM talk_categories WHERE id=?", (values["category_id"],)).fetchone()[0]
+            return templates.TemplateResponse(request=request, name="talk/_faq_item.html",
+                context=dict(row=dict(values,id=row_id,name=name), selected=True, query="", preview=True),
+                headers={"Cache-Control":"private, no-store"})
+        uploads = await media.prepare(form, 1) if section == "faq" and action == "save" else []
         try:
             with media.transaction(db, store) as (c, created):
-                if section in ("faq", "categories", "notices"):
+                if section == "faq" and action in ("publish", "hide"):
+                    targets = {number(i) for i in form.getlist("selected")}
+                    need(0 < len(targets) <= 50, "질문을 1~50개 선택해주세요.")
+                    for target in targets:
+                        result = c.execute("UPDATE talk_faqs SET published=?,updated_at=CURRENT_TIMESTAMP WHERE id=?",
+                                           (int(action=="publish"),target))
+                        need(result.rowcount, "대상 질문이 변경되었습니다. 새로고침 후 다시 선택해주세요.", status=409)
+                        audit(c, request, "TALK " + action, SECTIONS[section], target)
+                elif section == "faq" and action in ("up","down"):
+                    faq.move(c, row_id, action)
+                elif section in ("faq", "categories", "notices"):
                     need(action in ("save","delete"))
                     row_id = editorial(c, section, row_id, form, store, created, uploads)
                 else:
                     moderate(c, section, row_id, action, form)
-                audit(c, request, "TALK " + action, SECTIONS[section], row_id)
+                if section != "faq" or action not in ("publish","hide"):
+                    audit(c, request, "TALK " + action, SECTIONS[section], row_id)
         except sqlite3.IntegrityError:
             raise Invalid("이미 사용 중인 이름이거나 연결 정보를 확인해야 합니다.")
         flash(request, "변경 사항을 저장했습니다.")
-        return redirect("/admin/talk/" + section)
+        if section == "faq" and request.headers.get("x-requested-with") == "fetch":
+            return JSONResponse({"saved": row_id})
+        query = "?" + str(request.query_params) if section == "faq" and request.query_params else ""
+        return redirect("/admin/talk/" + section + query)

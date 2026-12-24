@@ -118,7 +118,7 @@ CREATE TABLE talk_drafts (
 """
 
 
-def migrate(database):
+def _migrate_core(database):
     with verified_migration(database, VERSION, "jejuno-before-talk") as conn:
         if conn is None:
             return
@@ -129,3 +129,29 @@ def migrate(database):
         for key, labels in CATEGORIES.items():
             conn.executemany("INSERT INTO talk_categories(section,name,position) VALUES(?,?,?)",
                              [(key, name, i) for i, name in enumerate(labels, 1)])
+
+
+FAQ_VERSION = "20261224_talk_faq_v2"
+
+
+def migrate(database):
+    _migrate_core(database)
+    with verified_migration(database, FAQ_VERSION, "jejuno-before-faq-schema") as conn:
+        if conn is None:
+            return
+        conn.execute("ALTER TABLE talk_faqs ADD COLUMN pin_position INTEGER NOT NULL DEFAULT 0")
+        conn.execute("UPDATE talk_faqs SET pin_position=position WHERE pinned=1")
+        # Persistent receipts reserve IDs even after deletion. No question/answer is archived here.
+        conn.execute("""CREATE TABLE talk_faq_registry (
+            id INTEGER PRIMARY KEY, seed_key TEXT UNIQUE, duplicate_of INTEGER,
+            review_note TEXT NOT NULL DEFAULT '', registered_at TEXT DEFAULT CURRENT_TIMESTAMP
+        )""")
+        conn.execute("INSERT INTO talk_faq_registry(id) SELECT id FROM talk_faqs")
+
+
+def reserve_faq_id(conn, seed_key=None, duplicate_of=None, review_note=""):
+    """Called under a write transaction for manual creation and explicit imports."""
+    return conn.execute("""INSERT INTO talk_faq_registry(id,seed_key,duplicate_of,review_note)
+        SELECT max(coalesce((SELECT max(id) FROM talk_faq_registry),0),
+                   coalesce((SELECT max(id) FROM talk_faqs),0))+1, ?,?,?""",
+                        (seed_key, duplicate_of, review_note)).lastrowid

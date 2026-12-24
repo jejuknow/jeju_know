@@ -1,7 +1,13 @@
 {% set base='/talk/'~section %}
 {% set placeholder={'board':'궁금한 제주 이야기를 검색해 보세요.', 'network':'함께하고 싶은 모임을 찾아보세요.', 'faq':'무엇이 궁금하신가요?'}[section] %}
 <form method="get" class="t-search" action="{{ base }}">
-  <div class="t-query"><input type="search" name="q" maxlength="100" placeholder="{{ placeholder }}" aria-label="{{ placeholder }}" value="{{ f.get('q','') }}"><button class="primary-inline">검색</button></div>
+  <div class="t-query">
+    <div class="t-search-field">
+      <input type="search" name="q" maxlength="100" placeholder="{{ placeholder }}" aria-label="{{ placeholder }}" value="{{ query|default(f.get('q','')) }}">
+      {% if section=='faq' %}<button type="button" class="faq-clear" aria-label="검색어 지우기" hidden>×</button>{% endif %}
+    </div>
+    <button class="primary-inline" type="submit">검색</button>
+  </div>
   <div class="t-chips" role="group" aria-label="카테고리">
     <label><input type="radio" name="category" value="" {% if not f.get('category') %}checked{% endif %}><span>전체</span></label>
     {% for cat in cats %}<label><input type="radio" name="category" value="{{ cat.id }}" {% if f.get('category')==cat.id|string %}checked{% endif %}><span>{{ cat.name }}</span></label>{% endfor %}

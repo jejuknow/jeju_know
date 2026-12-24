@@ -1,0 +1,24 @@
+{% set anchor = ('preview-' if preview else 'faq-') ~ row.id %}
+<details id="{{ anchor }}" class="t-faq" {% if selected %}open{% endif %}>
+  <summary aria-expanded="{{ 'true' if selected else 'false' }}" aria-controls="answer-{{ anchor }}">
+    <span class="faq-letter" aria-hidden="true">Q.</span>
+    <strong>{{ row.question|faq_text(query) }}</strong>
+    {% if row.pinned %}<span class="faq-pin">추천</span>{% endif %}
+    <span class="faq-chevron" aria-hidden="true"></span>
+  </summary>
+  <div class="t-answer" id="answer-{{ anchor }}">
+    <span class="faq-letter" aria-hidden="true">A.</span>
+    <div>
+      <div class="faq-copy">{{ row.answer|faq_text(query, footer_links + header_links) }}</div>
+      {% if row.photo %}<img loading="lazy" src="{{ row.photo }}" alt="{{ row.question }} 안내 이미지">{% endif %}
+      <div class="faq-links">
+        <span>{{ row.name }}</span>
+        {% if row.link %}<a href="{{ row.link }}" target="_blank" rel="noopener noreferrer">관련 페이지 ↗</a>{% endif %}
+        {% if not preview %}
+          <span role="status" aria-live="polite"></span>
+          <a href="/talk/faq#{{ anchor }}" data-copy>링크 복사</a>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</details>

@@ -1,0 +1,67 @@
+{% from 'admin/_ui.html' import public_badge, page_size %}
+{% set target = base ~ ('?' ~ request.url.query if request.url.query else '') %}
+{% set filtered = f.get('q') or f.get('category') or f.get('published') or f.get('pinned') %}
+<section class="admin-panel t-admin faq-admin">
+  <div class="faq-stats">
+    {% for label,n in [('전체 FAQ',stats.total), ('공개',stats.public), ('비공개',stats.total-stats.public), ('상단 고정',stats.pinned)] %}
+      <div><span>{{ label }}</span><strong>{{ n }}</strong></div>
+    {% endfor %}
+  </div>
+  <details class="faq-new"><summary>＋ 이용안내 등록</summary>{{ editor({}) }}</details>
+  <form class="t-filters" action="{{ base }}">
+    <input type="search" name="q" maxlength="100" placeholder="질문 또는 답변 검색" aria-label="질문 또는 답변 검색" value="{{ f.get('q','') }}">
+    <select name="category" aria-label="카테고리"><option value="">전체 분류</option>
+      {% for cat in cats if cat.section=='faq' %}<option value="{{ cat.id }}" {% if f.get('category')==cat.id|string %}selected{% endif %}>{{ cat.name }}</option>{% endfor %}
+    </select>
+    {% for key,title,yes,no in [('published','공개 상태','공개','비공개'),('pinned','고정 여부','상단 고정','일반')] %}
+      <select name="{{ key }}" aria-label="{{ title }}">
+        <option value="">{{ title }}</option><option value="1" {% if f.get(key)=='1' %}selected{% endif %}>{{ yes }}</option>
+        <option value="0" {% if f.get(key)=='0' %}selected{% endif %}>{{ no }}</option>
+      </select>
+    {% endfor %}
+    {{ page_size(pagination.size) }}<button class="primary-inline">검색</button><a href="{{ base }}">초기화</a>
+  </form>
+  <form method="post" action="{{ target }}" id="faq-bulk" class="t-row">
+    {{ csrf() }}<label><input type="checkbox" data-select-all> 이 페이지 전체 선택</label>
+    <span id="adminSelectionCount" role="status">0개 선택</span>
+    <button name="action" value="publish" class="mini-btn" disabled>일괄 공개</button>
+    <button name="action" value="hide" class="mini-btn" disabled>일괄 비공개</button>
+  </form>
+  <p class="faq-order-help">{{ '순서를 이동하려면 검색 조건을 초기화해주세요.' if filtered else '화살표로 고정 질문끼리, 일반 질문끼리 순서를 바꿀 수 있습니다.' }}</p>
+  {% for r in rows %}
+    {% set index = pagination.offset + loop.index %}
+    <article id="row-{{ r.id }}">
+      <div class="faq-admin-row">
+        <input type="checkbox" name="selected" value="{{ r.id }}" form="faq-bulk" data-row-select aria-label="{{ r.question }} 선택">
+        <div class="faq-admin-title">
+          <strong>{{ r.question }}</strong>
+          <div class="t-row"><span>{{ r.name }}</span><span>노출 순서 {{ r.position }}</span>
+            {% if r.pinned %}<span class="faq-pin">상단 고정 {{ r.pin_position }}</span>{% else %}일반{% endif %}
+            {{ public_badge(r.published) }}
+            {% if not r.published and r.review_note %}<span class="faq-review">검토 필요</span>{% endif %}
+            <time>수정 {{ (r.modified or '')[:16] }}</time>
+          </div>
+        </div>
+        <div class="t-row faq-actions">
+          <form method="post" action="{{ target }}" class="t-row">
+            {{ csrf() }}<input name="id" type="hidden" value="{{ r.id }}">
+            <button class="mini-btn" name="action" value="up" aria-label="위로 이동" {% if filtered or index in (1,stats.pinned+1) %}disabled{% endif %}>↑</button>
+            <button class="mini-btn" name="action" value="down" aria-label="아래로 이동" {% if filtered or index in (stats.pinned,stats.total) %}disabled{% endif %}>↓</button>
+          </form>
+          <button type="button" class="mini-btn" data-edit aria-controls="edit-{{ r.id }}" aria-expanded="false">수정</button>
+          <form method="post" action="{{ target }}" data-confirm="선택한 질문을 영구 삭제할까요?">
+            {{ csrf() }}<input name="id" type="hidden" value="{{ r.id }}">
+            <button name="action" value="delete" class="mini-btn danger">삭제</button>
+          </form>
+        </div>
+      </div>
+      <div id="edit-{{ r.id }}" hidden>{{ editor(r) }}</div>
+    </article>
+  {% else %}<p>표시할 질문이 없습니다.</p>{% endfor %}
+  {{ pager(pagination) }}
+</section>
+<dialog id="faq-preview" class="t-admin" aria-label="사용자 화면 미리보기">
+  <div data-preview-content></div>
+  <form method="dialog"><button class="secondary-btn">미리보기 닫기</button></form>
+</dialog>
+<script src="/static/admin-talk-faq.js?v=1" defer></script>

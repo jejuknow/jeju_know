@@ -1,17 +1,25 @@
 {% extends 'talk/base.html' %}
 {% block content %}
 {% if selected %}<a class="secondary-btn" href="/talk/faq">← 전체 이용안내</a>{% else %}{% include 'talk/_filters.html' %}{% endif %}
-<section aria-label="자주 묻는 질문">
-{% for row in questions %}
-<details class="t-faq" {% if selected %}open{% endif %}>
-  <summary><span class="t-pill">{{ '고정 · ' if row.pinned }}{{ row.name }}</span><strong>{{ row.question }}</strong></summary>
-  <div class="t-answer"><div class="t-prose">{{ row.answer }}</div>
-    {% if row.photo %}<img src="{{ row.photo }}" alt="{{ row.question }} 안내 이미지" loading="lazy">{% endif %}
-    <div class="t-row">{% if row.link %}<a href="{{ row.link }}" target="_blank" rel="noopener noreferrer">관련 페이지 ↗</a>{% endif %}
-    <a href="/talk/faq/{{ row.id }}">질문 고유 링크</a></div>
-  </div>
-</details>
-{% endfor %}
+<section class="faq-list" aria-labelledby="faq-heading">
+  <h2 id="faq-heading">자주 묻는 질문 <span>({{ questions|length }})</span></h2>
+  {% for row in questions %}
+    {% include 'talk/_faq_item.html' %}
+  {% else %}
+    <div class="faq-empty">
+      {% if query or f.get('category') %}
+        <h3>검색 결과가 없어요.</h3><p>다른 검색어를 입력하거나 카테고리를 변경해 보세요.</p>
+        <a class="secondary-btn" href="/talk/faq">검색 초기화</a>
+      {% else %}
+        <h3>이용안내를 준비하고 있어요.</h3><p>아래 문의하기를 이용해 주세요.</p>
+      {% endif %}
+    </div>
+  {% endfor %}
 </section>
-<div class="t-empty"><h2>찾으시는 답변이 없으신가요?</h2><a class="primary-inline" href="/contact">문의하기</a></div>
+<section class="faq-contact" aria-labelledby="faq-help">
+  <div><h2 id="faq-help">찾으시는 답변이 없으신가요?</h2>
+    <p>궁금한 점이나 불편한 사항을 알려주세요.<br>확인 후 안내해 드리겠습니다.</p></div>
+  <a class="primary-inline" href="/contact">문의하기</a>
+</section>
 {% endblock %}
+{% block scripts %}{{ super() }}<script defer src="/static/talk-faq.js?v=1"></script>{% endblock %}
