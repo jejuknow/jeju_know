@@ -1,0 +1,15 @@
+{% extends 'base.html' %}
+{% block head %}<link rel="stylesheet" href="/static/talk.css?v=1"><link rel="preload" as="script" href="/static/talk.js?v=1">{% endblock %}
+{% block body_class %}talk-page{% endblock %}
+{% block body %}
+<main class="talk {% if narrow %}t-narrow{% endif %}">
+  <header class="t-heading"><h1>TALK</h1><p>제주 이야기를 나누고, 함께해요.</p></header>
+  <nav class="t-tabs" aria-label="TALK 메뉴">
+    {% for key,label in tabs.items() %}<a href="/talk/{{ key }}" {% if section==key %}aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+  </nav>
+  {% include '_flashes.html' %}
+  {% if rule %}<p class="t-hint" role="status">{{ {'warn':'운영자 경고가 있습니다.', 'write':'글쓰기가 제한되었습니다.', 'ban':'TALK 이용이 제한되었습니다.'}[rule.mode] }} {% if rule.until_day %}{{ rule.until_day }}까지{% endif %} <a href="/contact">문의하기</a></p>{% endif %}
+  {% block content %}{% endblock %}
+</main>
+{% endblock %}
+{% block scripts %}<script src="/static/talk.js?v=1" defer></script>{% endblock %}

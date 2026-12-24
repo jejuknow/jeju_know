@@ -1,0 +1,40 @@
+{% extends 'talk/base.html' %}
+{% from 'talk/macros.html' import csrf,remove,schedule,badge with context %}
+{% block content %}
+<div class="t-row"><a class="mini-btn" href="/account">← 내 활동</a><h2>나의 TALK</h2></div>
+<nav class="t-row t-my" aria-label="나의 TALK">
+  {% for key,title in my_tabs.items() %}<a href="?tab={{ key }}" class="mini-btn" {% if tab==key %}aria-current="page"{% endif %}>{{ title }}</a>{% endfor %}
+</nav>
+{% for r in items %}
+<article class="t-comment">
+  {% if tab=='blocks' %}
+  <form class="t-row" method="post" action="/account/talk/unblock">{{ csrf() }}<input type="hidden" name="id" value="{{ r.blocked }}"><strong>{{ r.nickname }}</strong><button class="mini-btn">차단 해제</button></form>
+  {% else %}
+  {% set path='/talk/'~r.section~'/'~r.pid %}
+  {% if r.status=='visible' %}
+    <a href="{{ path }}{{ '#comments' if tab=='comments' }}"><strong>{{ r.title }} ↗</strong></a>
+    {% if r.phase %}{{ badge(r.phase) }}<p>{{ schedule(r) }}</p>{% endif %}
+  {% else %}<strong>삭제되었거나 볼 수 없는 게시글입니다.</strong>{% endif %}
+  {% if r.state %}<p>{{ state_names[r.state] }}</p>{% endif %}
+  {% if tab=='comments' %}<p class="t-prose">{{ r.body }}</p>{% endif %}
+  <div class="t-row">
+    {% if tab=='posts' %}{% if r.status=='visible' %}<a class="mini-btn" href="{{ path }}/edit">수정하기</a>{% endif %}{{ remove(path) }}
+    {% elif tab=='comments' %}{{ remove(path,r.id) }}
+    {% elif tab=='host' and r.status=='visible' %}
+      신청 {{ r.pending+r.seats-1 }}명 · 승인 대기 {{ r.pending }}명
+      <a class="mini-btn" href="{{ path }}#manage">참여자 관리</a>
+      {% if r.phase not in ('모집 취소','모임 종료') %}
+        <a class="mini-btn" href="{{ path }}/edit">모임 수정</a>
+        {% if r.manual!='stopped' %}<form method="post" action="{{ path }}/{{ 'reopen' if r.manual=='closed' else 'close' }}">{{ csrf() }}<button class="mini-btn">{{ '모집 재개' if r.manual=='closed' else '모집 마감' }}</button></form>{% endif %}
+        <form method="post" action="{{ path }}/cancel" data-ask="모임을 취소할까요?">{{ csrf() }}<button class="mini-btn danger">모임 취소</button></form>
+      {% endif %}
+    {% elif tab in ('applied','joined') and r.state in ('pending','approved') %}
+      {% if r.state=='approved' and r.status=='visible' %}<a class="mini-btn" href="{{ path }}#private">모임 정보 확인하기</a>{% endif %}
+      <form method="post" action="{{ path }}/withdraw" data-ask="참여를 취소할까요?">{{ csrf() }}<button class="mini-btn">{{ '모임 탈퇴' if r.state=='approved' else '신청 취소' }}</button></form>
+    {% endif %}
+  </div>
+  {% endif %}
+</article>
+{% else %}<div class="t-empty">아직 내역이 없습니다.</div>{% endfor %}
+<div class="t-row">{% if page.previous %}<a class="mini-btn" href="{{ page.previous }}">이전</a>{% endif %}{% if page.next %}<a class="mini-btn" href="{{ page.next }}">다음</a>{% endif %}</div>
+{% endblock %}

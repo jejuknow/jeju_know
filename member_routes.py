@@ -74,6 +74,8 @@ def register_member_routes(app, templates, connect_db, require_csrf, flash,
     def login_destination(value):
         # Only known participation pages; never redirect to an arbitrary host.
         value = str(value or '')
+        if re.fullmatch(r"/talk/(?:board|network)/(?:write(?:\?event=\d{1,18})?|\d{1,18}(?:/edit)?(?:#comments)?)|/account/talk", value):
+            return value
         if value == "/account/reviews" or re.fullmatch(r"/place/[\w-]{1,512}#reviews", value):
             return value
         return value if len(value) <= 10000 and re.fullmatch(r'/issues/new|/map/register(?:\?[^\s#]*)?|/places/(?:new(?:\?from=new)?|[0-9]+/(?:edit|suggest))|/account/(?:places|issues|suggestions|inquiries|settings)|/account/inquiries/[0-9]+|/contact\?issue_id=[0-9]+', value) else '/account'
@@ -241,6 +243,8 @@ def register_member_routes(app, templates, connect_db, require_csrf, flash,
             return redirect("/account/settings#withdraw")
         with closing(connect_db()) as conn, conn:
             conn.execute("UPDATE users SET username=?,nickname='탈퇴한 사용자',password_hash='',status='deleted',last_login_at=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=?", ("deleted-" + secrets.token_hex(16), user_id))
+            from talk.account import withdraw_account
+            withdraw_account(conn, user_id)
             conn.execute("DELETE FROM auth_sessions WHERE user_id=?", (user_id,))
         request.session.clear()
         request.scope["rotate_session"] = True

@@ -1,0 +1,39 @@
+<dl class="t-facts">
+  <dt>일정</dt><dd>{{ schedule(post) }}</dd>
+  <dt>장소</dt><dd>{{ region_labels.get(post.region,post.region) }} {{ post.venue }}</dd>
+  <dt>모집 인원</dt><dd>{{ post.seats }} / {{ post.capacity }}명{% if post.deadline %} · {{ post.deadline }} 마감{% endif %}</dd>
+  <dt>참가 비용</dt><dd>{{ cost(post) }}</dd>
+</dl>
+{{ event_card(event) }}
+{% if private %}
+<section class="t-hint" id="private">
+  <strong>참여자 전용 안내</strong>
+  {% if private.location %}<p>{{ private.location }}</p>{% endif %}
+  {% if private.instructions %}<p class="t-prose">{{ private.instructions }}</p>{% endif %}
+  {% if private.chat %}<a href="{{ private.chat }}" target="_blank" rel="noopener noreferrer">오픈채팅 참여 ↗</a>{% endif %}
+  {% if not (private.chat or private.instructions or private.location) %}<p>추가 안내가 없습니다.</p>{% endif %}
+</section>
+{% endif %}
+{% if mine %}
+<section class="t-manage" id="manage">
+  <h3>모임 관리</h3>
+  <div class="t-row">
+    {% if post.phase not in ('모집 취소','모임 종료') %}
+    <a class="mini-btn" href="{{ path }}/edit">수정하기</a>
+    {% if post.manual!='stopped' %}<form method="post" action="{{ path }}/{{ 'reopen' if post.manual=='closed' else 'close' }}">{{ csrf() }}<button class="mini-btn">{{ '모집 재개' if post.manual=='closed' else '모집 마감' }}</button></form>{% endif %}
+    <form method="post" action="{{ path }}/cancel" data-ask="모임을 취소하면 되돌릴 수 없습니다. 취소할까요?">{{ csrf() }}<button class="mini-btn danger">모임 취소</button></form>
+    {% endif %}
+  </div>
+  {% for guest in guests %}
+  <div class="t-comment"><strong>{{ guest.nickname }} · {{ state_names[guest.state] }}</strong>
+    <p class="t-prose">{{ guest.message }}</p><div class="t-row">
+    {% for action,label in ([('approve','승인'),('reject','거절')] if guest.state=='pending' else [('revoke','승인 취소')]) if action!='approve' or recruiting %}
+    <form method="post" action="{{ path }}/{{ action }}" data-ask="{{ label }} 처리할까요?">{{ csrf() }}<input type="hidden" name="applicant" value="{{ guest.user_id }}"><button class="mini-btn">{{ label }}</button></form>
+    {% endfor %}</div>
+  </div>
+  {% else %}<p>아직 참여자가 없습니다.</p>{% endfor %}
+</section>
+{% elif application and state!='withdrawn' %}
+<div class="t-hint" id="application"><strong>{{ state_names[state] }}</strong><p class="t-prose">{{ application.message }}</p>
+{% if state in ('approved','pending') %}<form method="post" action="{{ path }}/withdraw" data-ask="참여를 취소할까요?">{{ csrf() }}<button class="mini-btn">{{ '모임 탈퇴' if state=='approved' else '신청 취소' }}</button></form>{% endif %}</div>
+{% endif %}

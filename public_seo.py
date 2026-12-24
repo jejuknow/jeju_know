@@ -39,6 +39,8 @@ def verification_meta():
 def robots_policy(request):
     if private_page(request.url.path):
         return 'noindex,nofollow'
+    if request.url.path.startswith('/talk/') and request.url.query:
+        return 'noindex,follow'
     if (request.url.path in ('/contact', '/contact/sent') or
             request.url.path in FILTER_PAGES and request.url.query or
             any(key in request.query_params for key in ('preview', 'test'))):
@@ -79,6 +81,7 @@ def content_url(prefix, slug):
 
 def private_page(path):
     return (path.startswith(('/admin', '/account', '/api/', '/issues/')) or
+            (path.startswith('/talk/') and not re.fullmatch(r'/talk/(faq|board|network)(/\d+)?', path)) or
             path in ('/login', '/signup', '/logout', '/map/register', '/places/new') or
             bool(re.fullmatch(r'/places/\d+/(edit|suggest)', path)))
 
@@ -219,8 +222,12 @@ def sitemap(conn):
                 ET.SubElement(node, 'lastmod').text = value
             except ValueError:
                 pass
-    for path in ('/', '/find', '/map', '/new', '/news', '/best', '/partnership'):
+    for path in ('/', '/find', '/map', '/new', '/news', '/best', '/partnership',
+                 '/talk/board', '/talk/faq', '/talk/network'):
         add(ORIGIN+path)
+    for row in conn.execute("""SELECT section,id,updated_at FROM talk_posts WHERE status='visible'
+                              UNION ALL SELECT 'faq',id,updated_at FROM talk_faqs WHERE published=1"""):
+        add(f"{ORIGIN}/talk/{row['section']}/{row['id']}", row['updated_at'])
     for table,prefix,extra in [('places','/place/',' AND merged_into_id IS NULL AND COALESCE(is_example,0)=0'), ('best_collections','/best/',''), ('news_posts','/news/','')]:
         where, params = public_where(today()) if table == 'news_posts' else ('published=1 AND deleted_at IS NULL'+extra, [])
         for row in conn.execute(f'SELECT slug,updated_at FROM {table} WHERE {where} ORDER BY id', params):

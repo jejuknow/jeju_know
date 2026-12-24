@@ -1,0 +1,178 @@
+.talk, .t-admin { word-break:keep-all; overflow-wrap:anywhere; color:var(--text) }
+.talk { width:min(1080px,100% - 32px); margin:auto; padding:32px 0 120px; font-size:15px; line-height:1.6 }
+.talk.t-narrow { max-width:760px }
+.talk [hidden], .t-admin [hidden] { display:none!important }
+.t-heading h1 { font-size:32px; line-height:1.25; margin:0; letter-spacing:-.04em }
+.t-heading p { font-size:16px; color:var(--muted); margin:6px 0 16px }
+.t-tabs { position:sticky; top:var(--talk-top,75px); z-index:30; display:flex; background:white; border-bottom:1px solid var(--line); margin-bottom:20px }
+.t-tabs a { text-align:center; height:48px; line-height:46px; width:132px; font-weight:700; color:#606a81 }
+.t-tabs a[aria-current] { color:var(--brand); border-bottom:3px solid }
+.talk :is(a,button,summary), .t-admin summary { cursor:pointer }
+.talk :is(.primary-inline,.secondary-btn) { min-height:48px; font-size:14px }
+.talk :is(.mini-btn,.text-btn) { min-height:44px }
+.talk :focus-visible, .t-chips input:focus-visible+span { outline:3px solid var(--brand); outline-offset:2px }
+.talk :is(input,textarea,select,button),.t-admin :is(input,textarea,select) { font-family:inherit; min-width:0; max-width:100% }
+:is(.t-form,.t-query,.t-filters,.t-compose,.t-picker) :is(input:not([type=checkbox],[type=radio]),textarea,select) {
+  width:100%; background:white; color:var(--text); border:1px solid #dae0ef; padding:10px 12px;
+  min-height:46px; border-radius:12px; font-size:16px; line-height:1.5; font-weight:500; box-sizing:border-box }
+.t-row,.t-filters,.t-query { display:flex; align-items:center; gap:8px; flex-wrap:wrap }
+.t-query { flex-wrap:nowrap }
+.t-search,.t-form { display:grid; grid-template-columns:minmax(0,1fr); gap:16px; margin:16px 0 }
+.t-form { gap:20px }
+.t-form label { display:block; font-weight:700; font-size:14px }
+.t-form label :is(input:not([type=checkbox]),select,textarea) { display:block; margin-top:6px }
+.t-form textarea { resize:vertical; min-height:120px }
+.t-form :is(input[type=checkbox],input[type=radio]) { width:18px; height:18px; vertical-align:middle; accent-color:var(--brand) }
+.t-chips { position:relative; display:flex; gap:8px; overflow:auto; scrollbar-width:thin; padding:4px 0 }
+.t-chips label { display:flex; align-items:center; min-height:44px; flex:none; position:relative; cursor:pointer }
+.t-chips input { position:absolute; opacity:0; width:1px; height:1px }
+.t-chips span { background:#fff; border-radius:24px; padding:8px 16px; border:1px solid var(--line); font-size:14px; font-weight:700 }
+.t-chips :checked+span { background:var(--brand); color:white; border-color:var(--brand) }
+.t-filters { margin:4px 0 12px }
+.t-filters :is(input:not([type=checkbox],[type=radio]),select) { width:auto; max-width:100%; font-size:14px }
+.t-filters a:not(.primary-inline),.t-answer a,.t-hint a { color:var(--brand-dark); padding:10px 4px; font-size:14px; font-weight:700 }
+.t-write { margin-left:auto }
+.t-write b { margin-right:4px; font-size:18px }
+.t-pill { display:inline-block; border-radius:8px; font-size:12px; line-height:1.6; font-weight:700; color:var(--brand-dark); background:var(--brand-soft); padding:4px 9px }
+.t-faq,.t-admin article { border-bottom:1px solid var(--line) }
+.t-faq summary,.t-admin summary,.t-note summary { padding:16px 0; font-weight:700; min-height:48px }
+.t-faq summary { display:flex; align-items:center; gap:12px; list-style:none }
+.t-faq summary::-webkit-details-marker { display:none }
+.t-faq summary::after { content:'＋'; margin-left:auto; color:var(--brand); font-size:20px }
+.t-faq[open] summary::after { content:'−' }
+.t-answer,.t-note,.t-empty,.t-hint { border-radius:14px; padding:16px; background:var(--soft); margin:0 0 16px }
+.t-note { padding:0 16px }
+.t-answer img { max-width:100%; border-radius:12px }
+.t-prose { white-space:pre-wrap; line-height:1.75; overflow-wrap:anywhere; margin:12px 0 18px }
+.t-empty { padding:36px 12px; margin-top:24px; text-align:center }
+.t-empty h2 { font-size:17px; margin:0 0 16px }
+.t-admin :is(form,details) { min-width:0 }
+.admin-panel.t-admin { padding:clamp(12px,2vw,24px) }
+.t-admin summary { overflow-wrap:anywhere }
+.t-search:not([data-picker]) { gap:12px; margin-bottom:8px }
+.t-search .t-filters { margin:0 0 4px }
+.t-admin article { padding:12px 0 }
+.t-admin .t-form { max-width:680px }
+@media(prefers-reduced-motion:no-preference) {
+  .t-answer { animation:t-open .18s ease-out }
+  @keyframes t-open { from { opacity:0; transform:translateY(-4px) } }
+}
+@media(max-width:767px) {
+  .talk { padding-top:20px; padding-bottom:calc(124px + env(safe-area-inset-bottom)) }
+  .t-heading h1 { font-size:24px }
+  .t-heading p { font-size:14px }
+  .t-tabs { top:var(--talk-top,56px); margin-bottom:16px }
+  .t-tabs a { flex:1; font-size:14px }
+  .t-faq summary { align-items:flex-start; flex-direction:column; gap:6px; position:relative; padding-right:26px }
+  .t-faq summary::after { position:absolute; right:2px }
+  .t-write { position:fixed; bottom:calc(20px + env(safe-area-inset-bottom)); right:16px; z-index:32; border-radius:30px; box-shadow:0 5px 18px #25399f36 }
+  .t-write.small span { display:none }
+  .t-write.small b { margin:0 }
+  .t-filters :is(input:not([type=checkbox],[type=radio]),select) { flex:1 1 110px; padding:8px; font-size:16px }
+  .t-place,.t-form,.t-admin { min-width:0 }
+  .t-search .t-query input { padding:8px; font-size:16px }
+  .t-search .t-query input::placeholder { font-size:13px }
+}
+
+.t-step { display:grid; gap:18px; grid-template-columns:minmax(0,1fr) }
+.t-step button,.t-photos button { min-width:44px }
+.t-item h2 { margin:8px 0 4px; font-size:16px; line-height:1.5 }
+.t-item p { margin:0; font-size:14px; color:#596479; line-height:1.6 }
+.t-item :is(h2,p) { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden }
+.t-board .t-item { position:relative; padding:16px 0; border-bottom:1px solid var(--line) }
+.t-story { display:flex; align-items:center; gap:14px; justify-content:space-between }
+.t-story::after { content:''; position:absolute; inset:0 }
+.t-story>div,.t-meta span { min-width:0 }
+.t-story img { width:88px; height:88px; flex:none; object-fit:cover; border-radius:12px }
+.t-meta { display:flex; gap:8px; align-items:center; flex-wrap:wrap; font-size:13px; color:#606b81 }
+.t-meta a,.t-meta form { position:relative; margin:0; z-index:1 }
+.t-meta form,.t-meta .t-like { margin-left:auto }
+.t-meta a { display:inline-flex; min-height:44px; align-items:center }
+.t-like { border:0; background:none; font-weight:700; color:#5a6781; font-size:14px; min-height:44px; min-width:44px }
+.t-like[aria-pressed=true],.t-pin { color:var(--brand); font-weight:800 }
+.t-more { margin:20px auto; text-align:center }
+.t-toolbar { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:18px }
+.t-toolbar .public-share { margin:0 0 0 auto; gap:6px; display:flex; flex-wrap:wrap; align-items:center }
+.t-toolbar .public-share button { padding:8px; font-size:13px }
+.t-toolbar .share-status:empty { display:none }
+.t-menu { position:relative }
+.t-menu>summary { padding:10px; list-style:none; min-height:44px; min-width:44px }
+.t-menu>div { position:absolute; display:grid; gap:8px; right:0; top:100%; width:min(260px,85vw); background:#fff; border-radius:16px; border:1px solid var(--line); padding:16px; box-shadow:var(--shadow); z-index:22; max-height:58dvh; overflow:auto }
+.t-menu>div>* { min-width:0; margin:0 }
+.t-menu button { width:100% }
+.t-detail h2 { font-size:clamp(22px,4vw,28px); margin:10px 0; line-height:1.4 }
+.t-detail .detail-media { margin:20px 0; aspect-ratio:3/2; max-height:540px }
+.t-detail .photo-rail { display:none }
+.t-detail .t-prose { font-size:16px }
+.t-place { display:flex; text-align:left; align-items:center; width:100%; border:1px solid var(--line); border-radius:14px; background:white; padding:10px; gap:12px; margin:8px 0; color:var(--text) }
+.t-place span { flex:1; min-width:0; overflow-wrap:anywhere }
+.t-place b { color:var(--brand); flex:none }
+.t-place img { width:56px; height:56px; object-fit:cover; border-radius:10px }
+.t-place small,.t-place strong { display:block }
+.t-place small { font-size:13px; color:var(--muted) }
+.t-linked .t-place { flex:1 }
+.t-picker,.t-dialog { width:min(500px,100% - 24px); max-height:80dvh; padding:18px; border:0; border-radius:16px; color:inherit; overscroll-behavior:contain }
+.t-picker::backdrop,.t-dialog::backdrop { background:#101d3859 }
+.t-picker .t-row { justify-content:space-between }
+.t-picker .t-row select { flex:1; min-width:0 }
+.t-picker :disabled { opacity:.6 }
+.t-photos { display:flex; flex-wrap:wrap; gap:8px }
+.t-photos>div { min-width:0; flex:0 1 168px; padding:6px; border:1px solid var(--line); border-radius:14px }
+.t-photos img { width:100%; height:104px; object-fit:cover; border-radius:10px }
+.t-photos small { display:block }
+.t-photos .mini-btn { padding:6px }
+.t-comment { border-top:1px solid var(--line); padding:16px 0 }
+.t-comment.reply { margin-left:24px; border-left:2px solid var(--brand-soft); padding-left:12px }
+.t-comment form,.t-compose { margin:0 }
+.t-flag { max-width:100% }
+.t-flag[open] { width:100% }
+.t-flag summary { padding:10px 0; font-size:13px }
+.t-compose { padding:12px 0; background:white; border-top:1px solid var(--line) }
+.t-compose textarea { resize:vertical; max-height:18dvh }
+.t-compose .t-linked:not(:empty) { overflow:auto; max-height:18dvh }
+.talk :is(input,textarea,section,details,select) { scroll-margin-top:calc(var(--talk-top) + 60px) }
+.talk button:disabled { opacity:.55; cursor:wait }
+@media(max-width:767px) {
+  .talk.t-narrow { padding-bottom:var(--bottom-space,168px) }
+  .t-dock { position:fixed; z-index:31; bottom:var(--keyboard,0px); left:0; right:0; padding:8px 16px calc(8px + env(safe-area-inset-bottom)); box-shadow:0 -4px 16px #1625500b }
+  .t-toolbar { gap:4px }
+  .t-toolbar .public-share { gap:4px }
+  .t-toolbar .public-share button { padding:6px }
+  .t-compose [data-attach] { border:none; color:var(--brand); padding:4px 0 }
+  .talk.typing .t-dock:not(:focus-within) { position:static }
+  .t-picker { margin:auto auto 0; width:100%; border-radius:20px 20px 0 0; padding-bottom:calc(16px + env(safe-area-inset-bottom)) }
+}
+
+.t-network { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:20px }
+.t-group { display:block; height:100%; border:1px solid var(--line); border-radius:16px; overflow:hidden }
+.t-cover { display:grid; place-items:center; position:relative; aspect-ratio:16/9; color:var(--brand); background:linear-gradient(125deg,var(--brand-soft),#def8ff); font-size:52px }
+.t-cover img { width:100%; height:100%; position:absolute; object-fit:cover }
+.t-cover .t-pill { position:absolute; top:12px; left:12px }
+.t-info { padding:16px }
+.t-info .t-row { margin-top:12px; font-size:14px }
+[data-phase="모집 중"] { color:#06754c; background:#def9ec }
+[data-phase="마감 임박"] { color:#ab4c00; background:#fff1e2 }
+[data-phase="모집 완료"] { color:#51596d; background:#edf0f5 }
+[data-phase="모임 종료"] { color:#fff; background:#434956 }
+[data-phase="모집 취소"] { color:#ae243a; background:#ffe8eb }
+.t-facts { display:grid; grid-template-columns:auto 1fr; gap:12px 24px; padding:18px; background:var(--soft2); border-radius:14px }
+.t-facts dt { color:#5b6280 }
+.t-facts dd { margin:0; font-weight:700 }
+.t-pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px }
+.t-pair label { min-width:0 }
+.t-dialog img { width:100%; display:block; margin-top:8px }
+.t-join { display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:14px; background:white; margin-top:22px }
+.t-step [type=date] { appearance:none }
+.t-form [data-progress] { color:#54607c }
+.t-manage { border-block:1px solid var(--line); padding:12px 0 }
+.t-my { margin-bottom:18px }
+.t-my a[aria-current] { color:white; background:var(--brand) }
+.t-search[aria-busy]+.t-feed { opacity:.55 }
+.t-dialog,.t-picker { overflow-wrap:anywhere }
+.talk .t-photos { margin-top:8px }
+.talk :is(.t-flag,.t-menu) summary { min-height:44px }
+.t-compose .t-linked:empty { display:none }
+.talk-page:has(.t-dock) { padding-bottom:calc(120px + env(safe-area-inset-bottom)) }
+@media(max-width:960px) { .t-network { grid-template-columns:repeat(2,minmax(0,1fr)) } }
+@media(max-width:620px) { .t-network { grid-template-columns:minmax(0,1fr) } }
+@media(max-width:380px) { .t-pair { grid-template-columns:minmax(0,1fr) } }

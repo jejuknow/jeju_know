@@ -1,0 +1,35 @@
+<div class="t-step" hidden>
+  {% include 'talk/_region.html' %}
+  <label>공개 장소 또는 대략적인 지역<input name="venue" value="{{ data.venue or '' }}" maxlength="160"></label>
+  {{ attachment(places) }}
+  {% if event %}<input type="hidden" name="event" value="{{ event.id }}"><p class="t-hint">{{ event.event_start }} ~ {{ event.event_end }} 중 실제 참여 날짜를 선택해주세요.</p>
+  {% else %}<label><input type="checkbox" name="undecided" {% if data.undecided %}checked{% endif %}> 일정 미정</label>{% endif %}
+  <div class="t-pair">
+  {% for key,label in [('start_date','시작일'),('end_date','종료일')] %}
+    <label>{{ label }}<input type="date" name="{{ key }}" value="{{ data[key] or '' }}" {% if event %}min="{{ event.event_start }}" max="{{ event.event_end }}"{% endif %}></label>
+  {% endfor %}
+  {% for key,label in [('start_time','시작 시간'),('end_time','종료 시간')] %}
+    <label>{{ label }}<select name="{{ key }}"><option value="">시간 미정</option>{% for opt in issue_time_options %}<option {% if data[key]==opt %}selected{% endif %}>{{ opt }}</option>{% endfor %}</select></label>
+  {% endfor %}
+  </div>
+  <label>정기 모임 주기<input name="cycle" value="{{ data.cycle }}" maxlength="80" placeholder="매주 토요일"></label>
+  <h3>개설자·승인된 참여자에게만 공개</h3>
+  <label>상세 집결 장소<input name="location" value="{{ data.location }}" maxlength="300"></label>
+  <label>비공개 모임 안내<textarea name="instructions" maxlength="1000">{{ data.instructions }}</textarea></label>
+</div>
+<div class="t-step" hidden>
+  <div class="t-pair"><label>정원 (나 포함)<input type="number" name="capacity" min="2" max="9999" required value="{{ data.capacity }}" inputmode="numeric"></label>
+  <label>모집 마감일<input type="date" name="deadline" value="{{ data.deadline }}"></label></div>
+  <label>참가 비용<select name="cost">{% for k in costs %}<option {% if data.cost==k %}selected{% endif %}>{{ k }}</option>{% endfor %}</select></label>
+  <label>참가비 (원)<input type="number" inputmode="numeric" min="1" max="999999999" name="amount" value="{{ data.amount or '' }}"></label>
+  {% for key,label in [('conditions','참여 조건'),('supplies','준비물'),('caution','유의사항')] %}<label>{{ label }}<textarea name="{{ key }}" maxlength="500">{{ data[key] }}</textarea></label>{% endfor %}
+  <label>오픈채팅 링크 (승인 후 공개)<input name="chat" type="url" placeholder="https://open.kakao.com/o/…" value="{{ data.chat }}" maxlength="2048"></label>
+  <label><input type="checkbox" name="agree" value="yes" required> 상단 안내에 따른 모임 운영수칙에 동의합니다.</label>
+</div>
+<div class="t-row">
+  <button class="secondary-btn" type="button" data-prev hidden>이전</button>
+  <button class="primary-inline" type="button" data-next>다음</button>
+  <button class="secondary-btn" type="button" data-preview hidden>미리보기</button>
+  <button class="primary-inline" type="submit" hidden>{{ '수정 저장' if edits else '모임 등록하기' }}</button>
+</div>
+<dialog class="t-dialog"><h2>공개 정보 미리보기</h2><div class="t-prose"></div><button class="secondary-btn" type="button" data-dismiss>닫기</button></dialog>

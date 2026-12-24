@@ -1,0 +1,46 @@
+{% macro csrf() %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endmacro %}
+{% macro badge(phase) %}<span class="t-pill" data-phase="{{ phase }}">{{ phase }}</span>{% endmacro %}
+{% macro schedule(r) %}{{ '일정 미정' if r.undecided else r.start_date }}{% if r.start_time %} {{ r.start_time }}{% endif %}{% if r.end_date and r.end_date!=r.start_date %} ~ {{ r.end_date }}{% endif %}{% if r.end_time %} {{ '– ' if r.end_date==r.start_date }}{{ r.end_time }}{% endif %}{% if r.cycle %} · {{ r.cycle }}{% endif %}{% endmacro %}
+{% macro cost(r) %}{{ '{:,}원'.format(r.amount) if r.amount else r.cost }}{% endmacro %}
+{% macro place(p) %}<a class="t-place" href="/place/{{ p.slug|urlencode }}">{% if p.image_url %}<img src="{{ p.image_url }}" alt="">{% endif %}<span><strong>{{ p.name }}</strong><small>{{ p.region_label }} · {{ p.category_name or p.category }} {{ '· PICK' if p.is_pick }}</small></span><b aria-label="상세보기">↗</b></a>{% endmacro %}
+{% macro attachment(items=[]) %}
+<div class="t-attachments">
+  <div class="t-linked">{% for item in items %}<div class="t-row"><input type="hidden" name="places" value="{{ item.id }}">{{ place(item) }}<button type="button" class="mini-btn" data-remove>제외</button></div>{% endfor %}</div>
+  <button class="mini-btn" type="button" data-attach>＋ 장소 첨부</button>
+</div>
+{% endmacro %}
+{% macro picker() %}
+<dialog class="t-picker" aria-label="장소 첨부">
+  <div class="t-row"><strong>장소 첨부 · 최대 3곳</strong><button type="button" class="mini-btn" data-close>닫기</button></div>
+  <form class="t-search" data-picker>
+    <div class="t-query"><input type="search" name="q" maxlength="100" placeholder="장소명 검색" aria-label="장소명"><button class="primary-inline">검색</button></div>
+    <div class="t-row"><select name="region" aria-label="장소 지역"><option value="">제주 전체</option>{% for r in active_regions %}<option value="{{ r }}">{{ region_labels[r] }}</option>{% endfor %}</select>
+    <select name="category" aria-label="장소 카테고리"><option value="">모든 장소</option>{% for k in available %}<option value="{{ k.slug }}">{{ k.name }}</option>{% endfor %}</select></div>
+  </form>
+  <div data-results aria-live="polite"></div>
+</dialog>
+{% endmacro %}
+{% macro like(r,path,comment=false) %}
+{% if member %}<form method="post" action="{{ path }}/like" data-like>{{ csrf() }}
+{% if comment %}<input type="hidden" name="comment" value="{{ r.id }}">{% endif %}
+<input type="hidden" name="liked" value="{{ 0 if r.liked else 1 }}">
+<button class="t-like" aria-label="좋아요" aria-pressed="{{ 'true' if r.liked else 'false' }}">{{ '♥' if r.liked else '♡' }} {{ r.likes }}</button></form>
+{% else %}<a class="t-like" href="/login?next={{ path }}">♡ {{ r.likes }}</a>{% endif %}
+{% endmacro %}
+{% macro remove(path,comment=0) %}
+<form method="post" action="{{ path }}/delete" data-ask="삭제할까요?">{{ csrf() }}{% if comment %}<input type="hidden" name="comment" value="{{ comment }}">{% endif %}<button class="mini-btn danger">삭제하기</button></form>
+{% endmacro %}
+{% macro flag(path,comment=0) %}
+<details class="t-flag"><summary>신고하기</summary>
+<form class="t-form" method="post" action="{{ path }}/report">{{ csrf() }}
+  {% if comment %}<input type="hidden" name="comment" value="{{ comment }}">{% endif %}
+  <label><input type="checkbox" name="person"> 사용자 신고</label>
+  <select name="reason" required aria-label="신고 사유"><option value="">신고 사유 선택</option>{% for reason in reasons %}<option>{{ reason }}</option>{% endfor %}</select>
+  <textarea name="detail" maxlength="1000" placeholder="상세 사유 (기타 선택 시 필수)" aria-label="상세 사유"></textarea>
+  <button class="primary-inline">신고 접수</button>
+</form></details>
+<form method="post" action="{{ path }}/block" data-ask="이 사용자를 차단할까요? 함께 참여 중인 모임은 유지됩니다. 필요하면 먼저 신고하거나 나의 TALK에서 탈퇴해 주세요.">{{ csrf() }}
+  {% if comment %}<input type="hidden" name="comment" value="{{ comment }}">{% endif %}<button class="mini-btn">사용자 차단하기</button>
+</form>
+{% endmacro %}
+{% macro event_card(event) %}{% if event %}<a class="t-place" href="/news/{{ event.slug|urlencode }}"><span><small>EVENT · {{ event.event_start }} ~ {{ event.event_end }}</small><strong>{{ event.title }}</strong></span><b>↗</b></a>{% endif %}{% endmacro %}

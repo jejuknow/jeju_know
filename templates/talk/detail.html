@@ -1,0 +1,66 @@
+{% extends 'talk/base.html' %}
+{% from 'talk/macros.html' import csrf,like,flag,remove,attachment,picker,place,badge,cost,schedule,event_card with context %}
+{% set path='/talk/'~section~'/'~post.id %}
+{% set network=section=='network' %}
+{% block head %}{{ super() }}<link rel="stylesheet" href="/static/place-details.css?v=20261222-gallery">{% endblock %}
+{% block content %}
+<div class="t-toolbar">
+  <a class="mini-btn" href="{{ back }}" data-list-back>← 목록</a>
+  {% include '_share_actions.html' %}
+  <details class="t-menu"><summary aria-label="더보기">•••</summary><div>
+    {% if mine %}<a class="mini-btn" href="{{ path }}/edit">수정하기</a>{{ remove(path) }}
+    {% elif operator %}<a class="mini-btn" href="/admin/talk/{{ section }}?id={{ post.id }}">게시글 관리</a>
+      {% for action,label in [('hide','게시글 숨김'),('unpin' if post.pinned else 'pin','공지 해제' if post.pinned else '공지 지정')] %}
+      <form method="post" action="/admin/talk/{{ section }}">{{ csrf() }}<input type="hidden" name="id" value="{{ post.id }}"><button class="mini-btn" name="action" value="{{ action }}">{{ label }}</button></form>{% endfor %}
+    {% elif member %}{{ flag(path) }}{% else %}<a class="mini-btn" href="/login?next={{ path }}">로그인 후 신고·차단</a>{% endif %}
+    <button type="button" class="mini-btn" data-share>공유하기</button>
+  </div></details>
+</div>
+<article class="t-detail">
+  {% if network and gallery.image_url %}{% with place=gallery %}{% include '_place_gallery.html' %}{% endwith %}{% endif %}
+  <div class="t-row">{% if network %}{{ badge(post.phase) }}{% endif %}<span class="t-pill">{{ post.category }}</span>{{ post.kind if network else region_labels.get(post.region,post.region) }}</div>
+  <h2>{{ post.title }}</h2><p class="t-meta">{{ post.nickname }} · {{ post.posted[:16] }}</p>
+  {% if network %}{% include 'talk/_meeting.html' %}
+  {% elif gallery.image_url %}{% with place=gallery %}{% include '_place_gallery.html' %}{% endwith %}{% endif %}
+  <div class="t-prose">{{ post.body }}</div>
+  {% for p in places %}{{ place(p) }}{% endfor %}
+  {% if network %}
+  {% for key,label in [('conditions','참여 조건'),('supplies','준비물'),('caution','유의사항')] %}{% if post[key] %}<h3>{{ label }}</h3><p class="t-prose">{{ post[key] }}</p>{% endif %}{% endfor %}
+  {% endif %}
+</article>
+<section id="comments">
+  <div class="t-row">{{ like(post,path) }} <h3>{{ '모임 문의 ' if network }}댓글 {{ post.replies }}</h3></div>
+  {% for r in comments %}
+  <article class="t-comment {% if r.parent_id %}reply{% endif %}">
+    {% if r.removed %}<small>{{ '삭제된 댓글입니다.' if r.deleted else '볼 수 없는 댓글입니다.' }}</small>{% else %}
+    <div class="t-meta"><strong>{{ r.nickname }}</strong> {{ r.posted[:16] }}</div>
+    <p class="t-prose">{{ r.body }}</p>
+    {% for p in r.places %}{{ place(p) }}{% endfor %}
+    <div class="t-row">{{ like(r,path,true) }}
+      {% if member %}
+      {% if not r.parent_id %}<button type="button" data-reply="{{ r.id }}" data-name="{{ r.nickname }}" class="mini-btn">답글</button>{% endif %}
+      {% if member.id==r.user_id %}<button class="mini-btn" type="button" data-edit="{{ r.id }}">수정하기</button>{{ remove(path,r.id) }}
+      {% else %}{{ flag(path,r.id) }}{% endif %}
+      {% endif %}
+    </div>
+    {% if member and member.id==r.user_id %}
+      <form class="t-form" method="post" action="{{ path }}/revise" id="edit-{{ r.id }}" hidden>{{ csrf() }}<input type="hidden" name="comment" value="{{ r.id }}">
+        <textarea name="body" aria-label="댓글 수정" maxlength="1000" required>{{ r.body }}</textarea>{{ attachment(r.places) }}<button class="primary-inline">수정 저장</button>
+      </form>
+    {% endif %}
+    {% endif %}
+  </article>
+  {% endfor %}
+  {% if member %}
+  <form method="post" action="{{ path }}/comment" class="t-compose {{ 't-dock' if not network }}">{{ csrf() }}
+    <input name="nonce" type="hidden" value="{{ token }}"><input name="comment" type="hidden" value="0">
+    <button class="mini-btn" type="button" data-cancel-reply hidden></button>
+    {{ attachment() }}
+    <div class="t-query"><textarea placeholder="댓글을 남겨보세요." aria-label="댓글" name="body" rows="1" maxlength="1000" required></textarea><button class="primary-inline">등록</button></div>
+  </form>
+  {{ picker() }}
+  {% else %}<div class="t-empty">로그인하고 이야기에 참여해 보세요. <a class="secondary-btn" href="/login?next={{ path }}%23comments">로그인</a></div>{% endif %}
+</section>
+{% if network %}{% include 'talk/_join.html' %}{% endif %}
+{% endblock %}
+{% block scripts %}{{ super() }}<script src="/static/share.js?v=20261028" defer></script><script src="/static/place-gallery.js?v=20261222" defer></script><script defer src="/static/talk-forms.js?v=1"></script>{% endblock %}

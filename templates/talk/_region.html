@@ -1,0 +1,4 @@
+<label>지역{{ ' (선택)' if not network }}<select name="region" {% if network %}required{% endif %}><option value="">지역 선택</option>
+{% for r in active_regions %}<option value="{{ r }}" {% if r==data.region %}selected{% endif %}>{{ region_labels[r] }}</option>{% endfor %}
+{% if data.region and data.region not in active_regions %}<option selected value="{{ data.region }}">{{ region_labels.get(data.region,data.region) }}</option>{% endif %}
+</select></label>

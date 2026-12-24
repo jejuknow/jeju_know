@@ -1,0 +1,90 @@
+{% extends 'admin/base.html' %}
+{% from 'admin/_ui.html' import pager %}
+{% block head %}{{ super() }}<link rel="stylesheet" href="/static/talk.css?v=1">{% endblock %}
+{% macro csrf() %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endmacro %}
+{% set base='/admin/talk/'~section %}
+{% macro editor(r) %}
+<form class="t-form" action="{{ base }}" method="post" enctype="multipart/form-data">
+  {{ csrf() }}<input type="hidden" name="id" value="{{ r.id or 0 }}">
+  {% if section=='faq' %}
+    <label>카테고리<select name="category_id" required>{% for k in cats if k.section=='faq' and (k.active or k.id==r.category_id) %}<option value="{{ k.id }}" {% if k.id==r.category_id %}selected{% endif %}>{{ k.name }}</option>{% endfor %}</select></label>
+    <label>질문<input required name="question" maxlength="160" value="{{ r.question }}"></label>
+    <label>답변<textarea required name="answer" maxlength="5000">{{ r.answer }}</textarea></label>
+    <label>관련 링크<input name="link" value="{{ r.link }}" placeholder="/contact 또는 https://…"></label>
+    {% if r.photo %}<img width="120" alt="" src="{{ r.photo }}"><label><input type="checkbox" name="remove"> 사진 제거</label>{% endif %}
+    <label>안내 이미지<input type="file" name="photos" accept="image/*"></label>
+  {% elif section=='categories' %}
+    <label>분류<select name="section">{% for key,label in tabs.items() if not r or key==r.section %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></label>
+    <label>이름<input required name="name" value="{{ r.name }}" maxlength="28"></label>
+    <label><input type="checkbox" name="active" {% if not r or r.active %}checked{% endif %}> 사용</label>
+  {% else %}
+    <label>범위<select name="section">{% for key,label in [('all','전체 TALK'),('board','정보공유'),('network','모임·동행')] %}<option value="{{ key }}" {% if r.section==key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+    <label>제목<input name="title" required maxlength="100" value="{{ r.title }}"></label>
+    <label>내용<textarea name="body" required maxlength="3000">{{ r.body }}</textarea></label>
+    <label>게시 시작일<input type="date" name="start_date" value="{{ r.start_date }}"></label>
+    <label>게시 종료일<input type="date" name="end_date" value="{{ r.end_date }}"></label>
+  {% endif %}
+  {% if section!='notices' %}<label>노출 순서<input type="number" min="0" max="9999" required name="position" value="{{ r.position|default(1) }}"></label>{% endif %}
+  {% if section!='categories' %}<div class="t-row"><label><input name="published" type="checkbox" {% if r.published %}checked{% endif %}> 공개</label><label><input name="pinned" type="checkbox" {% if r.pinned %}checked{% endif %}> 상단 고정</label></div>{% endif %}
+  <button class="primary-inline">저장</button>
+</form>
+{% endmacro %}
+{% block admin_content %}
+<nav class="admin-tabs" aria-label="TALK 관리">{% for key,label in sections.items() %}<a href="/admin/talk/{{ key }}" {% if key==section %}aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}</nav>
+<section class="admin-panel t-admin">
+  {% set editable=section in ('categories','faq','notices') %}
+  {% if editable %}<details><summary>＋ {{ sections[section] }} 등록</summary>{{ editor({}) }}</details>{% endif %}
+  <form class="t-filters" action="{{ base }}"><input type="search" name="q" maxlength="100" placeholder="검색어" aria-label="검색어" value="{{ f.get('q','') }}">
+    {% if section in ('board','network') %}
+    <select name="category" aria-label="카테고리"><option value="">전체 분류</option>{% for cat in cats if cat.section==section %}<option value="{{ cat.id }}" {% if f.get('category')==cat.id|string %}selected{% endif %}>{{ cat.name }}</option>{% endfor %}</select>
+    <select name="region" aria-label="지역"><option value="">전체 지역</option>{% for k,v in region_labels.items() %}<option value="{{ k }}" {% if f.get('region')==k %}selected{% endif %}>{{ v }}</option>{% endfor %}</select>
+    {% if section=='network' %}<select name="phase" aria-label="모집 상태"><option value="">모집 상태</option>{% for p in phases %}<option {% if p==f.get('phase') %}selected{% endif %}>{{ p }}</option>{% endfor %}</select>{% endif %}
+    {% endif %}
+    {% if section in ('comments','board','network') %}<input type="date" name="date" aria-label="등록일" value="{{ f.get('date','') }}">
+    <select name="flagged" aria-label="신고 여부"><option value="">신고 여부</option><option value="yes" {% if f.get('flagged')=='yes' %}selected{% endif %}>신고 있음</option><option value="no" {% if f.get('flagged')=='no' %}selected{% endif %}>신고 없음</option></select>{% endif %}
+    {% if section=='reports' %}<select name="state" aria-label="처리 상태"><option value="">처리 상태</option>{% for s in ['접수','처리 완료','반려'] %}<option {% if f.get('state')==s %}selected{% endif %}>{{ s }}</option>{% endfor %}</select>{% endif %}
+    <button class="primary-inline">검색</button><a href="{{ base }}">초기화</a>
+  </form>
+  {% for r in rows %}
+  <article>
+    {% if editable %}
+    <details><summary>{{ tabs.get(r.section,'전체') if section!='faq' else r.name }} · {{ r.position|default('') }} {{ r.question or r.title or r.name }} · {{ '고정 · ' if r.pinned }}{{ '사용' if r.active else '비활성' if section=='categories' else '공개' if r.published else '비공개' }}</summary>
+      {{ editor(r) }}
+      {% if section!='categories' %}<form method="post" action="{{ base }}" data-confirm="삭제할까요?">{{ csrf() }}<input type="hidden" name="id" value="{{ r.id }}"><button class="mini-btn danger" name="action" value="delete">삭제</button></form>{% endif %}
+    </details>
+    {% elif section=='users' %}
+      <strong>{{ r.nickname }}</strong> · 글 {{ r.posts }} · 댓글 {{ r.comments }} · 모임 {{ r.meetings }} · <a href="/admin/talk/reports?user={{ r.id }}">신고 {{ r.reports }}건 ↗</a>
+      <p>{{ {'warn':'경고','write':'글쓰기 제한','ban':'커뮤니티 이용 제한'}.get(r.mode,'제한 없음') }} {{ r.until_day or '' }}</p>
+      <form class="t-filters" method="post" action="{{ base }}">{{ csrf() }}<input name="id" value="{{ r.id }}" type="hidden">
+        <select name="action" aria-label="회원 조치"><option value="warn">경고</option><option value="write">글쓰기 제한</option><option value="ban">커뮤니티 이용 제한</option><option value="clear">제한 해제</option></select>
+        <label>종료일 <input name="until_day" type="date"></label><button class="mini-btn">적용</button>
+      </form>
+    {% elif section=='reports' %}
+      <strong>{{ r.reason }} · {{ r.state }}</strong> {{ r.created_at }} UTC
+      <p>{{ r.nickname }} · {{ {'comment':'댓글','board':'글','network':'모임','user':'회원'}[r.target] }} #{{ r.target_id }} · {{ r.detail }}</p>
+      <a href="/admin/talk/{{ 'comments' if r.target=='comment' else 'users' if r.target=='user' else r.target }}?id={{ r.target_id }}">대상 확인 및 조치 ↗</a>
+      <form class="t-filters" method="post" action="{{ base }}">{{ csrf() }}<input type="hidden" name="id" value="{{ r.id }}">
+        <input name="memo" maxlength="1000" aria-label="관리자 메모" placeholder="관리자 메모" value="{{ r.memo }}">
+        <button class="mini-btn" name="action" value="처리 완료">처리 완료</button><button class="mini-btn" name="action" value="반려">반려</button>
+      </form>
+    {% else %}
+      <strong>{{ r.title }}</strong> · {{ r.nickname }} · {{ r.created_at }} UTC · {{ r.phase }} {{ r.category }} {{ r.region }}
+      <p>{{ {'hidden':'숨김','visible':'공개','deleted':'삭제'}[r.status] }} {{ '· 공지' if r.pinned }} · 신고 {{ r.flags }}건</p>
+      <a href="/talk/{{ r.section }}/{{ r.post_id if section=='comments' else r.id }}">원문 보기 ↗</a>
+      <details><summary>내용 확인</summary><p class="t-prose">{{ r.body }}</p>{% if r.cover %}<img src="{{ r.cover }}" width="150" alt="대표 사진">{% endif %}</details>
+      {% if r.status!='deleted' %}
+      <form class="t-row" method="post" action="{{ base }}">{{ csrf() }}<input type="hidden" name="id" value="{{ r.id }}">
+        <button class="mini-btn" name="action" value="{{ 'hide' if r.status=='visible' else 'show' }}">{{ '숨김' if r.status=='visible' else '복구' }}</button>
+        {% if section!='comments' %}<button class="mini-btn" name="action" value="{{ 'unpin' if r.pinned else 'pin' }}">{{ '공지 해제' if r.pinned else '공지 지정' }}</button>{% endif %}
+        {% if section=='network' and r.manual!='cancelled' %}
+        <button class="mini-btn" name="action" value="{{ 'open' if r.manual=='stopped' else 'stopped' }}">{{ '강제 중단 해제' if r.manual=='stopped' else '모집 강제 중단' }}</button>
+        <button class="mini-btn" name="action" value="cancelled">모임 취소</button>{% endif %}
+      </form>
+      <form method="post" action="{{ base }}" data-confirm="삭제할까요?">{{ csrf() }}<input type="hidden" name="id" value="{{ r.id }}"><button class="mini-btn danger" name="action" value="delete">삭제</button></form>
+      {% endif %}
+    {% endif %}
+  </article>
+  {% else %}<p>표시할 항목이 없습니다.</p>{% endfor %}
+  {{ pager(pagination) }}
+</section>
+{% endblock %}

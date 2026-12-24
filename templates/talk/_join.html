@@ -1,0 +1,18 @@
+{% set can_apply=member and not mine and recruiting and state in ('','withdrawn') %}
+{% if can_apply %}
+<form class="t-form t-hint" id="apply" method="post" action="{{ path }}/apply">{{ csrf() }}
+  <label>자기소개와 신청 메시지<textarea name="message" maxlength="500" required placeholder="개설자에게만 전달됩니다."></textarea></label>
+  <button class="primary-inline">신청 완료</button>
+</form>
+{% endif %}
+<div class="t-dock t-join">
+  <strong>잔여 {{ post.capacity-post.seats }}명 · {{ cost(post) }}</strong>
+  {% if mine %}<a class="primary-inline" href="#manage">모임 관리하기</a>
+  {% elif state=='approved' %}<a class="primary-inline" href="#private">모임 정보 확인하기</a>
+  {% elif post.phase in ('모임 종료','모집 취소') %}<span>{{ '종료된 모임이에요' if post.phase=='모임 종료' else '취소된 모임이에요' }}</span>
+  {% elif state=='pending' %}<a class="secondary-btn" href="#application">승인 대기 중</a>
+  {% elif not recruiting %}<span>모집이 마감되었어요</span>
+  {% elif not member %}<a class="primary-inline" href="/login?next={{ path }}">로그인 후 참여하기</a>
+  {% elif can_apply %}<a class="primary-inline" href="#apply">참여 신청하기</a>
+  {% else %}<span>{{ state_names[state] }}</span>{% endif %}
+</div>

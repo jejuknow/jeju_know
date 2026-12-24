@@ -413,6 +413,8 @@ def create_app(test_config=None):
         migrate_site_links(app.state.database)
         migrate_fixed_pick(app.state.database)
         place_reviews.migrate(app.state.database)
+        from talk.schema import migrate as migrate_talk
+        migrate_talk(app.state.database)
 
     templates.env.globals.update(issue_time_options=TIME_OPTIONS, issue_time_mode=time_mode)
     init_db()
@@ -422,6 +424,9 @@ def create_app(test_config=None):
 
     @app.get("/uploads/{kind}/{filename}")
     def uploaded_image(request: Request, kind: str, filename: str):
+        if kind == "talk":
+            from talk.media import response
+            return response(request, image_store, filename)
         if kind == "ads":
             return banner_image(request, image_store, filename)
         return image_store.response(request, kind, filename)
@@ -1527,6 +1532,8 @@ def create_app(test_config=None):
         flash(request, f"‘{row['name']}’을(를) 즉시 삭제했습니다.", "success")
         return RedirectResponse(url=admin_return(form), status_code=303)
 
+    from talk.routes import register as register_talk
+    register_talk(app, templates, connect_db, require_csrf, flash, secret_key, image_store, row_to_place, place_categories)
     register_backups(app, templates, connect_db, require_csrf, flash, secret_key)
     register_admin_accounts(app, templates, connect_db, require_csrf, flash, secret_key)
     place_reviews.register(app, templates, connect_db, require_csrf, flash, admin_guard, secret_key, render_place_detail)

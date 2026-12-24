@@ -164,6 +164,10 @@ class ServerSessionMiddleware:
                     limit += MEMBER_PLACE_SLOTS * MAX_FILE_BYTES
                 elif member and scope["path"] == "/api/place-photos/prepare":
                     limit += MAX_FILE_BYTES
+                elif member and re.fullmatch(r"/talk/(board|network)/(write|\d+/edit)", scope["path"]):
+                    limit += (5 if "/board/" in scope["path"] else 6) * MAX_FILE_BYTES
+                elif (admin and scope["path"] == "/admin/talk/faq") or (member and scope["path"] == "/talk/image-preview"):
+                    limit += MAX_FILE_BYTES
                 elif (((data.get("admin_id") or (member and member["role"] == "admin")) and re.fullmatch(r"/admin/news/(?:new|\d+/edit)", scope["path"]))
                       or (member and re.fullmatch(r"/issues/(?:new|\d+/edit)", scope["path"]))):
                     limit += 6 * MAX_FILE_BYTES

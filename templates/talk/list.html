@@ -1,0 +1,40 @@
+{% extends 'talk/base.html' %}
+{% from 'talk/macros.html' import badge, schedule, cost, like, event_card with context %}
+{% block content %}
+{{ event_card(event) }}
+{% include 'talk/_filters.html' %}
+<section class="t-feed t-{{ section }}" aria-label="{{ tabs[section] }} 목록">
+{% for row in rows %}
+  {% set path='/talk/'~section~'/'~row.id %}
+  <article class="t-item">
+    {% if section=='board' %}
+    <a class="t-story" href="{{ path }}">
+      <div><div class="t-meta">{% if row.pinned %}<span class="t-pin">공지</span>{% endif %}<span class="t-pill">{{ row.category }}</span> {{ region_labels.get(row.region,row.region) }}</div>
+      <h2>{{ row.title }}</h2><p>{{ row.body }}</p></div>
+      {% if row.cover %}<img loading="lazy" alt="" src="{{ row.cover }}">{% endif %}
+    </a>
+    <div class="t-meta"><span>{{ row.nickname }} · {{ row.posted[:16] }}</span>{{ like(row,path) }}<a href="{{ path }}#comments">댓글 {{ row.replies }}</a></div>
+    {% else %}
+    <a href="{{ path }}" class="t-group">
+      <div class="t-cover">{% if row.cover %}<img loading="lazy" src="{{ row.cover }}" alt="">{% else %}<span aria-hidden="true">{{ {'여행·동행':'✈','맛집·카페':'☕','운동·레저':'⚑','문화·취미':'♫','친목·교류':'☀','비즈니스':'▥','크리에이터':'✎'}.get(row.category,'✦') }}</span>{% endif %}{{ badge(row.phase) }}</div>
+      <div class="t-info">
+        <div class="t-meta">{{ '공지 · ' if row.pinned }}{{ row.category }} · {{ region_labels.get(row.region,row.region) or '제주 전체' }}</div>
+        <h2>{{ row.title }}</h2><p>{{ schedule(row) }}</p>
+        <div class="t-row"><strong>{{ row.seats }} / {{ row.capacity }}명</strong> · {{ cost(row) }}</div>
+      </div>
+    </a>
+    {% endif %}
+  </article>
+{% endfor %}
+</section>
+{% if not rows %}
+<div class="t-empty">
+{% if f.get('q') or f.get('category') or f.get('region') or f.get('kind') or f.get('cost') or f.get('date') or f.get('phase') or f.get('page') %}
+<h2>조건에 맞는 이야기가 없어요.</h2><a class="secondary-btn" href="/talk/{{ section }}">필터 초기화</a>
+{% else %}
+<h2>{{ '제주에 대한 첫 이야기를 들려주세요.' if section=='board' else '함께하고 싶은 모임을 직접 만들어 보세요.' }}</h2>
+{% endif %}
+<a href="{{ write_url }}" class="primary-inline">{{ write_text }}</a></div>
+{% endif %}
+<div class="t-more" role="status">{% if more %}<a class="secondary-btn" href="{{ more }}">더보기</a>{% endif %}</div>
+{% endblock %}

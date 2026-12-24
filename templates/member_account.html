@@ -24,6 +24,7 @@
     <div><p class="activity-nav-label">내 활동</p>
       <div class="member-section-nav">{% for key,name in tabs.items() %}
         <a href="{{ '/account' if key=='all' else '/account/' ~ key }}" {% if key==tab %}aria-current="page"{% endif %}>{{ name }}</a>{% endfor %}
+        <a href="/account/talk">나의 TALK</a>
       </div>
     </div>
     <div class="member-section-nav settings-nav"><a href="/account/settings" {% if tab=='settings' %}aria-current="page"{% endif %}>계정 설정</a>{% if member.role=='admin' %}<a href="/admin">관리자</a>{% endif %}</div>

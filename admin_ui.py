@@ -112,6 +112,8 @@ def admin_context(request, conn):
         section, title, active = "콘텐츠 관리", "광고 관리", "ads"
     elif path == "/admin/reviews":
         section, title, active = "콘텐츠 관리", "리뷰 관리", "reviews"
+    elif path.startswith("/admin/talk"):
+        section, title, active = "콘텐츠 관리", "TALK 관리", "talk"
     elif path.startswith("/admin/inquiries"):
         section, title, active = "콘텐츠 관리", "문의 관리", "inquiries"
     elif path.startswith("/admin/best/rankings"):

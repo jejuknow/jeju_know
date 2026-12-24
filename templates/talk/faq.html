@@ -1,0 +1,17 @@
+{% extends 'talk/base.html' %}
+{% block content %}
+{% if selected %}<a class="secondary-btn" href="/talk/faq">← 전체 이용안내</a>{% else %}{% include 'talk/_filters.html' %}{% endif %}
+<section aria-label="자주 묻는 질문">
+{% for row in questions %}
+<details class="t-faq" {% if selected %}open{% endif %}>
+  <summary><span class="t-pill">{{ '고정 · ' if row.pinned }}{{ row.name }}</span><strong>{{ row.question }}</strong></summary>
+  <div class="t-answer"><div class="t-prose">{{ row.answer }}</div>
+    {% if row.photo %}<img src="{{ row.photo }}" alt="{{ row.question }} 안내 이미지" loading="lazy">{% endif %}
+    <div class="t-row">{% if row.link %}<a href="{{ row.link }}" target="_blank" rel="noopener noreferrer">관련 페이지 ↗</a>{% endif %}
+    <a href="/talk/faq/{{ row.id }}">질문 고유 링크</a></div>
+  </div>
+</details>
+{% endfor %}
+</section>
+<div class="t-empty"><h2>찾으시는 답변이 없으신가요?</h2><a class="primary-inline" href="/contact">문의하기</a></div>
+{% endblock %}
