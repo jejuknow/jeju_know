@@ -1,6 +1,6 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {hasCoordinates,placeStatus,cardPresentation,legendStatuses,makeStatusBadge,makeStatusPin,markerImage,categoryImage,createMapView}=require('../static/map.js');
+const {hasCoordinates,placeStatus,cardPresentation,legendStatuses,makeStatusBadge,makeStatusPin,makeCompactPin,markerImage,categoryImage,createMapView}=require('../static/map.js');
 const cardStatus=require('../static/place-card-status.js');
 function fixture(boundsLevel=8){
  const calls={bounds:[],pans:[],overlays:[],clusters:[],centers:[],levels:[],events:{}};
@@ -12,8 +12,14 @@ function fixture(boundsLevel=8){
   CustomOverlay:class{constructor(options){Object.assign(this,options);(options.content.group?calls.clusters:calls.overlays).push(this);}setMap(map){this.map=map;}setZIndex(value){this.zIndex=value;}}
  };
  const selected=[];
- const view=createMapView(sdk,{},(id,fromMarker)=>selected.push([id,fromMarker]),(place,click)=>({place,click,attributes:{},events:{},loads:0,loadPhoto(){this.loads++;},addEventListener(event,handler){this.events[event]=handler;},setAttribute(key,value){this.attributes[key]=value;}}),{regionLabels:{a:'지역 A',b:'지역 B'},makeCluster:(group,click)=>({group,click}),makePhotoCluster:(group,click)=>({photoGroup:group,click})});
- return {calls,view,selected};
+ const canvas={setAttribute(k,v){this[k]=v;}};
+ const button=(place,click)=>({place,click,attributes:{},events:{},loads:0,loadPhoto(){this.loads++;},addEventListener(event,handler){this.events[event]=handler;},setAttribute(key,value){this.attributes[key]=value;}});
+ const view=createMapView(sdk,canvas,(id,fromMarker)=>selected.push([id,fromMarker]),button,{
+  regionLabels:{a:'지역 A',b:'지역 B'},makeCluster:(group,click)=>({group,click}),
+  makePhotoCluster:(group,click)=>({photoGroup:group,click}),
+  makeCompactPin:(place,click)=>({...button(place,click),compact:true})
+ });
+ return {calls,view,selected,canvas};
 }
 const cafe={id:1,latitude:33.4,longitude:126.3};
 const food={id:2,latitude:33.5,longitude:126.6};
@@ -121,8 +127,8 @@ test('single-place cluster, region filter, selection and fit-all preserve intend
  assert.equal(calls.overlays.find(p=>p.map&&p.content.place.id===1).content.attributes['data-show-label'],'true');
 });
 
-test('photo cluster zooms to its own members, switches to names, and never duplicates a list selection',()=>{
- const {view,calls}=fixture(8);
+test('one cluster click exposes compact places, then only the selection becomes a photo',()=>{
+ const {view,calls,canvas,selected}=fixture(8);
  const close={...cafe,id:3,longitude:126.301};
  const active=()=>calls.overlays.filter(o=>o.map);
  view.render([cafe,food,close]);
@@ -130,12 +136,28 @@ test('photo cluster zooms to its own members, switches to names, and never dupli
  assert.deepEqual(cluster.content.photoGroup.places.map(p=>p.id),[1,3]);
  assert.equal(active().length,2);
  cluster.content.click();
- assert.equal(calls.bounds.at(-1).length,2);
- assert.ok(calls.map.level<8);
- view.select(3);
- assert.equal(calls.map.level,4);
+ assert.equal(calls.centers.at(-1).lng,cafe.longitude);
+ assert.equal(calls.map.level,6);
+ assert.equal(canvas['data-marker-mode'],'compact-places');
  assert.equal(active().length,3);
+ assert.ok(active().every(p=>p.content.compact&&!p.content.loads));
+ active().find(p=>p.content.place.id===3).content.click();
+ assert.deepEqual(selected,[[3,true]]);
+ view.select(3);
+ assert.equal(calls.map.level,6);
+ assert.equal(active().length,3);
+ assert.equal(active().filter(p=>!p.content.compact).length,1);
  assert.equal(active().find(o=>o.content.place.id===3).content.attributes['aria-pressed'],'true');
+ for(const level of [5,4,3,5,6]){
+   calls.map.level=level;calls.events.zoom_changed();calls.events.idle();
+   assert.equal(active().length,3);
+   assert.equal(new Set(active().map(p=>p.content.place.id)).size,3);
+   assert.equal(active().filter(p=>p.content.compact).length,level>4?2:0);
+   assert.equal(active().find(p=>p.content.place.id===3).zIndex,6);
+ }
+ view.select(null);
+ assert.ok(active().every(o=>o.content.compact));
+ calls.map.level=4;calls.events.zoom_changed();
  assert.ok(active().every(o=>o.content.attributes['data-show-label']==='true'));
  calls.map.level=8;calls.events.zoom_changed();calls.events.idle();
  assert.equal(active().length,2);
@@ -184,7 +206,7 @@ test('the Kakao overlay moves to the leader even when only a lower tier has a ph
  }
 });
 
-test('nearby radius mode keeps photos even when the radius bounds need a wide level',()=>{
+test('nearby radius mode keeps individual places even when the radius bounds need a wide level',()=>{
  const {view,calls}=fixture(10);
  // locationLayer.mark has a separate DOM dot; the layer is covered by browser QA.
  // Omit the optional dot point here while still exercising radius framing.
@@ -193,10 +215,50 @@ test('nearby radius mode keeps photos even when the radius bounds need a wide le
  try{
   view.render([cafe,food],{active:true,point:{latitude:33.4,longitude:126.5}});
   assert.ok(calls.clusters.every(c=>!c.map));
-  const photos=calls.overlays.filter(o=>o.content.place);
-  assert.equal(photos.length,2);assert.ok(photos.every(o=>o.map));
-  calls.map.level=12;calls.events.zoom_changed();assert.ok(photos.every(o=>o.map));
+  const nearby=calls.overlays.filter(o=>o.content.place);
+  assert.equal(nearby.length,2);assert.ok(nearby.every(o=>o.map&&o.content.compact));
+  assert.ok(calls.overlays.some(o=>o.zIndex===4));
+  calls.map.level=12;calls.events.zoom_changed();assert.ok(nearby.every(o=>o.map));
+  calls.map.level=6;calls.events.zoom_changed();assert.ok(nearby.every(o=>o.map));
  }finally{global.document=oldDocument;}
+});
+
+test('compact pins reuse category art, accessible names and only editorial badges',()=>{
+ const doc={createElement:tag=>({tag,children:[],attributes:{},append(...nodes){this.children.push(...nodes);},
+   setAttribute(k,v){this.attributes[k]=v;},addEventListener(k,v){this[k]=v;}})};
+ for(const [slug,icon,status,symbol] of [
+  ['food','restaurant',{is_pick:true,verification_status:'jejuno_verified'},'★'],
+  ['cafe','cafe',{verification_status:'jejuno_verified'},'✓'],['attraction','map',{},'']
+ ]){
+  const place={id:9,name:'<제주>',category_slug:slug,thumbnail_url:'/uploads/places/'+'b'.repeat(32)+'.webp?variant=marker',...status};
+  let clicks=0;
+  const node=makeCompactPin(place,()=>clicks++,doc),[shape,label]=node.children[0].children;
+  assert.equal(node.tag,'button');assert.equal(node.type,'button');
+  assert.equal(node.attributes['aria-label'],makeStatusPin(place,()=>{},doc).attributes['aria-label']);
+  assert.equal(shape.children[0].src,'/static/images/icons/icon-'+icon+'.webp');
+  assert.equal(shape.children[1]?.textContent||'',symbol);
+  assert.equal(label.textContent,place.name);
+  assert.equal(node.loadPhoto,undefined);node.click();assert.equal(clicks,1);
+ }
+});
+
+test('compact panning clips a large dataset, reuses nearby overlays and keeps selected priority',()=>{
+ const {view,calls,canvas}=fixture(6);
+ canvas.clientWidth=380;canvas.clientHeight=600;
+ let offset=0;
+ calls.map.getProjection=()=>({containerPointFromCoords:p=>({x:(p.lng-126)*10000-offset,y:120})});
+ const places=Array.from({length:720},(_,i)=>({...cafe,id:i,longitude:126+i*.01,is_pick:i===2}));
+ const active=()=>calls.overlays.filter(o=>o.map);
+ view.render(places);const pick=active().find(o=>o.content.place.id===2);
+ assert.equal(pick.zIndex,3);assert.ok(active().length<=6);
+ offset=200;calls.events.idle();view.resize();
+ assert.ok(pick.map);assert.equal(active().some(o=>o.content.place.id===0),false);
+ const normal=active().find(o=>o.content.place.id===3);
+ normal.content.events.pointerenter({pointerType:'mouse'});assert.equal(normal.zIndex,5);
+ view.select(2);assert.equal(active().find(o=>o.content.place.id===2).zIndex,6);
+ offset=4500;calls.events.idle();assert.ok(active().length<=7);
+ assert.equal(active().filter(o=>o.content.place.id===2).length,1);
+ view.select(null);assert.ok(active().every(o=>o.content.compact&&o.content.place.id>40));
 });
 
 test('fixed PICK takes priority over explicit verification, independently of category',()=>{

@@ -50,9 +50,11 @@ class MapCategoryTest(unittest.TestCase):
         self.assertEqual(public.get('/api/places', params={'category':'food', 'q':'커피'}).json(), [])
         self.assertEqual(public.get('/api/places', params={'category':"' OR 1=1 --"}).json(), [])
         self.assertEqual(public.get('/api/places', params={'q':'%'}).json(), [])
-        self.assertFalse(food['has_coordinates'])
-        self.assertTrue(cafe['has_coordinates'])
-        self.assertTrue(cafe['is_pick'])
+        markers = {p['id']: p for p in public.get('/api/places?view=map').json()}
+        self.assertEqual(set(markers), {cafe['id'], food['id']})
+        self.assertFalse(markers[food['id']]['has_coordinates'])
+        self.assertTrue(markers[cafe['id']]['has_coordinates'])
+        self.assertTrue(markers[cafe['id']]['is_pick'])
         self.assertIn('지도 위치 미등록', self.client.get('/admin/places').text)
         self.assertEqual(public.get('/place/map-cafe').status_code, 200)
 

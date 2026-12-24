@@ -1,13 +1,43 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {groupRegions,makeRegionPin,packRegions}=require('../static/map-regions.js');
-const {groupPhotos,layoutNames}=require('../static/map-regions.js');
+const {groupPhotos,layoutNames,markerMode}=require('../static/map-regions.js');
 const {photoPriority,makePhotoCluster}=require('../static/map.js');
 const labels={stable_a:'바뀐 표시명',inactive:'보존된 비활성 지역',other:'기타'};
 const place=(id,region,latitude=33.4,longitude=126.5)=>({id,region,latitude,longitude});
 
 const thumbnail_url='/uploads/places/'+'f'.repeat(32)+'.webp?variant=marker';
 const project=place=>({x:place.x,y:place.y});
+test('island, photo groups, neighbourhood names and close photos use distinct levels',()=>{
+ assert.deepEqual([11,10,9,8,7,6,5,4,3,2,1].map(level=>markerMode(level)),[
+  'regions','regions','regions','photo-clusters','photo-clusters','compact-places','compact-places',
+  'photo-places','photo-places','photo-places','photo-places'
+ ]);
+ assert.equal(markerMode(6,true),'compact-places');
+ assert.equal(markerMode(9,true),'compact-places');
+});
+test('compact names try both sides, prefer editorial priority and never cover a selection',()=>{
+ const rect=(left,width)=>({left,right:left+width,top:20,bottom:50,width,height:30});
+ const canvas={getBoundingClientRect:()=>({left:0,top:0,right:360,bottom:200}),parentElement:{querySelectorAll:()=>[]}};
+ function pin(priority,x,compact=true){
+  return {priority,compact,node:{isConnected:true,querySelector:s=>({
+   getBoundingClientRect:()=>rect(x,s.includes('label')?70:30)
+  }),setAttribute(k,v){this[k]=v;}}};
+ }
+ const regular=pin(1,8),checked=pin(2,45),pick=pin(3,45),edge=pin(1,325),other=pin(1,150);
+ const pins=[regular,checked,pick,edge,other];
+ layoutNames(pins,canvas);
+ assert.equal(pick.node['data-show-label'],'true');
+ assert.equal(checked.node['data-crowded'],'true');
+ assert.equal(regular.node['data-crowded'],'false');
+ assert.equal(regular.node['data-show-label'],'false');
+ assert.equal(edge.node['data-side'],'left');
+ assert.equal(other.node['data-show-label'],'true');
+ layoutNames([regular,checked],canvas);
+ assert.equal(checked.node['data-show-label'],'true');
+ layoutNames([...pins,pin(6,45,false)],canvas);
+ assert.equal(pick.node['data-crowded'],'true');
+});
 test('photo groups cross cell and region boundaries without chaining or losing distant results',()=>{
  const data=[{id:1,x:-1,y:70,region:'a'},{id:2,x:1,y:69,region:'b'},
    {id:3,x:70,y:69,region:'b'},{id:4,x:10000,y:-5000,region:'c'}];

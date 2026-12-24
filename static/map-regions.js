@@ -1,8 +1,14 @@
 (function(root){
   'use strict';
   const {hasCoordinates}=typeof module!=='undefined'&&module.exports?require('./nearby.js'):root.JejuNearby;
-  // Kakao: island 9–11, Gujwa 8, neighbourhood 4 (~2.1 km at 1440px).
-  const CLUSTER_LEVEL=9, PHOTO_LEVEL=8, LABEL_LEVEL=4;
+  // Kakao levels decrease as the user zooms in. Nearby results already
+  // describe one radius, so don't regroup them by region on a wide map.
+  const REGION_LEVEL=9, PHOTO_CLUSTER_LEVEL=8, COMPACT_PLACE_LEVEL=6, PHOTO_PLACE_LEVEL=4;
+  function markerMode(level,nearby=false){
+    if(level>=REGION_LEVEL)return nearby?'compact-places':'regions';
+    if(level>COMPACT_PLACE_LEVEL)return 'photo-clusters';
+    return level>PHOTO_PLACE_LEVEL?'compact-places':'photo-places';
+  }
   // Each leader is an actual place. Test adjacent cells too, so a grid edge
   // cannot split two neighbours. A member never extends a group's reach.
   function groupPhotos(places,project,photoPriority,spacing){
@@ -35,14 +41,19 @@
     return groups;
   }
 
-  function layoutNames(pins){
+  const mapControls='.map-canvas-actions button,.map-canvas-actions a,.map-canvas-actions summary,.map-geo button,.map-geo summary,.nearby-dot';
+  const overlaps=(a,b)=>a.left<b.right+3&&b.left<a.right+3&&a.top<b.bottom+3&&b.top<a.bottom+3;
+  function layoutNames(pins,canvas){
     // Measure before writing. Keep active labels and reserve photo rectangles
     // even for pins whose own labels lose a collision.
     const entries=pins.filter(pin=>pin.node.isConnected).map(pin=>({
-      pin,photo:pin.node.querySelector('.map-pin-photo').getBoundingClientRect(),
-      label:pin.node.querySelector('.map-pin-label').getBoundingClientRect()
+      pin,photo:pin.node.querySelector(pin.compact?'.map-compact-icon':'.map-pin-photo').getBoundingClientRect(),
+      label:pin.node.querySelector(pin.compact?'.map-compact-label':'.map-pin-label').getBoundingClientRect()
     })).sort((a,b)=>b.pin.priority-a.pin.priority);
-    const overlaps=(a,b)=>a.left<b.right+3&&b.left<a.right+3&&a.top<b.bottom+3&&b.top<a.bottom+3;
+    if(entries.some(entry=>entry.pin.compact)){
+      layoutCompact(entries,canvas);
+      return;
+    }
     const labels=[];
     for(const entry of entries){
       const {pin,label}=entry;
@@ -50,6 +61,32 @@
         !entries.some(other=>other!==entry&&overlaps(other.photo,label)));
       if(show)labels.push(label);
       pin.node.setAttribute('data-show-label',String(show));
+    }
+  }
+
+  // The icon never moves off its coordinate. Try both sides for the name,
+  // then keep just the icon if there's room. Hidden boxes stay measurable.
+  function layoutCompact(entries,canvas){
+    const box=canvas.getBoundingClientRect();
+    const obstacles=canvas.parentElement.querySelectorAll(mapControls+',.map-legend[open] ul,.map-selected:not([hidden])');
+    const used=Array.from(obstacles,node=>node.getBoundingClientRect()).filter(r=>r.width&&r.height);
+    const free=r=>!used.some(other=>overlaps(r,other));
+    for(const {pin,photo,label} of entries){
+      if(!pin.compact){
+        // The selected place has already been promoted to a photo.
+        used.push(photo,label);
+        continue;
+      }
+      const onMap=photo.left>=box.left+3&&photo.right<=box.right-3&&photo.top>=box.top+4&&photo.bottom<=box.bottom-2;
+      const left={left:photo.left-label.width,right:photo.right,top:photo.top,bottom:photo.bottom};
+      const right={...left,left:photo.left,right:photo.right+label.width};
+      const options=pin.hovered&&pin.node.dataset.side==='left'?[left,right]:[right,left];
+      const full=onMap&&options.find(r=>r.left>=box.left+3&&r.right<=box.right-3&&free(r));
+      const visible=onMap&&(full||free(photo));
+      if(visible)used.push(full||photo);
+      pin.node.setAttribute('data-crowded',String(!visible));
+      pin.node.setAttribute('data-show-label',String(!!full));
+      pin.node.setAttribute('data-side',full===left?'left':'right');
     }
   }
   function groupRegions(places,labels={}){
@@ -115,7 +152,7 @@
       // an individual pin covers it. A leader line marks any displacement.
       items.push({node,x,y:photos?y-height/2:y,anchorY:y,width:button.offsetWidth,height});
     }
-    const controls=canvas.parentElement.querySelectorAll('.map-canvas-actions button,.map-canvas-actions a,.map-canvas-actions summary,.map-geo button,.map-geo summary,.nearby-dot,.map-pin-photo');
+    const controls=canvas.parentElement.querySelectorAll(mapControls+',.map-pin-photo');
     const obstacles=Array.from(controls,node=>{
       const r=node.getBoundingClientRect();return {x:r.x-box.x+r.width/2,y:r.y-box.y+r.height/2,width:r.width,height:r.height};
     }).filter(r=>r.width&&r.height&&r.x>=0&&r.x<=box.width&&r.y>=0&&r.y<=box.height);
@@ -127,6 +164,7 @@
       line.style.width=`${photos&&dx===0&&dy===-item.height/2?0:Math.hypot(dx,dy)}px`;line.style.transform=`rotate(${Math.atan2(dy,dx)}rad)`;
     }
   }
-  const api={groupRegions,makeRegionPin,packRegions,layoutClusters,groupPhotos,layoutNames,CLUSTER_LEVEL,PHOTO_LEVEL,LABEL_LEVEL};
+  const api={groupRegions,makeRegionPin,packRegions,layoutClusters,groupPhotos,layoutNames,markerMode,
+    REGION_LEVEL,PHOTO_CLUSTER_LEVEL,COMPACT_PLACE_LEVEL,PHOTO_PLACE_LEVEL};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.MapRegions=api;
 })(typeof window==='undefined'?globalThis:window);

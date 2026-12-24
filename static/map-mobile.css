@@ -52,6 +52,9 @@
  .map-body .map-region-pin:is(:hover,:focus-visible)::before{background:#3542bf}
  .map-body .map-region-name,.map-body .map-region-count{font-size:12px;font-weight:700;line-height:1.25}
  .map-body .map-region-count::after{content:none}
+ .map-body .map-compact-pin{--pin-size:30px;font-size:11px}
+ .map-body .map-compact-icon img{width:18px;height:18px}
+ .map-body .map-compact-label{max-width:100px}
  .map-body .map-canvas-panel{grid-area:canvas;min-height:50vh;min-height:50dvh}
  .map-body .map-canvas-actions{left:10px;right:10px;top:10px;gap:8px;max-width:none;pointer-events:none}
  .map-body .map-canvas-actions>*{pointer-events:auto}
