@@ -819,7 +819,7 @@ def create_app(test_config=None):
             return JSONResponse({"detail": "page는 1 이상, limit는 1~100, view는 list 또는 map이어야 합니다."}, status_code=422)
         conn = connect_db()
         try:
-            rows = public_search(conn, category, q, region, companion, detail, condition, pick, new, focus, cuisine)
+            rows = public_search(conn, category, q, region, companion, detail, condition, pick, new, focus, cuisine, map_view=view == "map")
             total = len(rows)
             # MAP needs the complete coordinate set for existing bounds/nearby behavior,
             # but never full detail records or image galleries. Lists are paginated.
