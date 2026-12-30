@@ -66,7 +66,7 @@ def save_links(conn, place_id, term_ids):
     conn.executemany("INSERT INTO place_category_links(place_id,category_id) VALUES (?,?)", [(place_id, i) for i in term_ids])
 
 
-def public_search(conn, category="", q="", region="", companion="", detail="", condition="", pick="", new="", focus="", cuisine=""):
+def public_search(conn, category="", q="", region="", companion="", detail="", condition="", pick="", new="", focus="", cuisine="", *, map_view=False):
     if any(len(v) > limit for v, limit in ((category, 80), (q, 200), (region, 100), (companion, 1000), (detail, 8100), (condition, 40))):
         return []
     # Retired orientation filters are never reinterpreted as specific cafe features.
@@ -109,7 +109,13 @@ def public_search(conn, category="", q="", region="", companion="", detail="", c
         ids = {r['id'] for slug in (details or [cuisine]) for r in descendants(conn, allowed[slug]['id'], active=True) if r['slug'] in allowed}
         clauses.append("EXISTS(SELECT 1 FROM place_category_links l WHERE l.place_id=p.id AND l.category_id IN (" + ",".join("?" for _ in ids) + "))")
         params.extend(sorted(ids))
-    rows = conn.execute("SELECT p.*,c.slug AS category_slug FROM places p LEFT JOIN categories c ON c.id=p.category_id WHERE " + " AND ".join(clauses) + " ORDER BY p.is_pick DESC,p.updated_at DESC,p.id DESC", params).fetchall()
+    order = "p.is_pick DESC,p.updated_at DESC,p.id DESC"
+    if new == "current" and not map_view:
+        # NEW includes manually featured places without a known opening month.
+        order = ("CASE WHEN p.opened_year IS NULL OR p.opened_month IS NULL THEN NULL "
+                 "ELSE p.opened_year * 12 + p.opened_month END DESC, "
+                 "p.name COLLATE NOCASE, p.id")
+    rows = conn.execute("SELECT p.*,c.slug AS category_slug FROM places p LEFT JOIN categories c ON c.id=p.category_id WHERE " + " AND ".join(clauses) + " ORDER BY " + order, params).fetchall()
     region_label = lambda v: {"제주시": "제주시내", "서귀포시": "서귀포시내"}.get(v, v)
     companions = [v for v in companion.split(",") if v]
     results = []
